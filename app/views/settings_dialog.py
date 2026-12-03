@@ -356,7 +356,7 @@ class _MultiChannelGroup(QFrame):
 
         header = QHBoxLayout()
         header.setSpacing(8)
-        title = QLabel("多通道设置")
+        title = QLabel("通道配置")
         title.setFont(_font(14, bold=True))
         title.setStyleSheet(
             f"color: {Colors.TEXT_PRIMARY}; background: transparent; border: none;"
@@ -774,11 +774,11 @@ class SettingsDialog(QDialog):
     # ── 卡片构建 ────────────────────────────────────────────────────────
 
     def _build_all_cards(self):
-        self._build_instrument_cards()
-        self._build_sfc_cards()
-        self._build_serial_cards()
         self._build_general_cards()
-        self._build_system_cards()
+        self._build_serial_cards()
+        self._build_sfc_cards()
+        self._build_instrument_cards()
+        self._build_multi_cards()
         self._card_layout.addStretch()
 
     def _build_instrument_cards(self):
@@ -855,7 +855,7 @@ class SettingsDialog(QDialog):
         self._add_card(self._sfc_vip_card)
 
     def _build_serial_cards(self):
-        self._begin_section("单通道串口设置", FluentIcon.LINK)
+        self._begin_section("串口设置", FluentIcon.LINK)
 
         self._baud_card = _ComboCard(
             FluentIcon.SPEED_HIGH, "DUT 波特率", "与 DUT 串口通信的速率（单/多通道共用）"
@@ -908,8 +908,9 @@ class SettingsDialog(QDialog):
         self._dut_list_card.clicked.connect(self._on_show_dut_list)
         self._add_card(self._dut_list_card)
 
-        # ── 多通道串口设置 ──
-        self._begin_section("多通道串口设置", FluentIcon.IOT)
+
+    def _build_multi_cards(self):
+        self._begin_section("多通道设置", FluentIcon.IOT)
 
         self._multi_channel_card = _SwitchCard(
             FluentIcon.IOT,
@@ -981,9 +982,6 @@ class SettingsDialog(QDialog):
         self._log_path_card.set_content(str(output_base()))
         self._log_path_card.clicked.connect(self._on_select_log_path)
         self._add_card(self._log_path_card)
-
-    def _build_system_cards(self):
-        self._begin_section("系统设置", FluentIcon.APPLICATION)
 
         self._auto_scroll_card = _SwitchCard(
             FluentIcon.SCROLL,
