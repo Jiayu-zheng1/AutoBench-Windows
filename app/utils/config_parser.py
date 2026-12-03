@@ -73,7 +73,7 @@ def _try_legacy(text: str) -> dict:
     if t.startswith("(") and t.endswith(")"):
         t = "{" + t[1:-1] + "}"
     try:
-        return ast.literal_eval(t)
+        return ast.literal_eval(_escape_invalid_escapes(t))
     except Exception:
         pass
 
@@ -96,6 +96,34 @@ def _try_legacy(text: str) -> dict:
             result[m[0]] = m[1]
 
     return result
+
+
+_VALID_ESCAPES = set("\\'\"abfnrtv0-7xNuU\n\r\t")
+
+
+def _escape_invalid_escapes(text: str) -> str:
+    """把非法反斜杠转义（如正则里的 \\W、\\s）补成 \\\\W，语义不变。
+
+    CSV 的 config 列由人填写，正则习惯直接写 \\W 而不是 \\\\W；
+    Python 3.12+ 编译这类字面量会抛 SyntaxWarning，未来版本可能变成错误。
+    这里先补一个反斜杠，让字面量合法，解析结果与原行为一致（保留反斜杠）。
+    """
+    out = []
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if ch != "\\" or i + 1 >= len(text):
+            out.append(ch)
+            i += 1
+            continue
+        nxt = text[i + 1]
+        if nxt in _VALID_ESCAPES:
+            out.append(ch)
+        else:
+            out.append("\\\\")
+        out.append(nxt)
+        i += 2
+    return "".join(out)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
