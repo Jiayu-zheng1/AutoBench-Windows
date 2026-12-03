@@ -218,9 +218,6 @@ class MainWindow(QMainWindow):
     def _start_test(self, only_channel: str = ""):
         if self._testing:
             return
-        if self._instr_mgr.is_checking:
-            self.log_panel.append_log("仪器检测中，请稍候…")
-            return
         if self._multi_mode:
             self._start_multi_test(only_channel=only_channel)
             return
@@ -455,25 +452,50 @@ class MainWindow(QMainWindow):
         self.control_bar.set_multi_mode(True)
 
     def _start_multi_test(self, only_channel: str = ""):
-        """多通道并行测试。only_channel 为空=全通道启动，指定=只启动该通道。"""
+        """多通道并行测试。only_channel 为空=全通道启动，指定=只启动该通道。
+
+        不做串口/仪器预检：配置缺失时照常启动，由测试项自己报错到通道日志。
+        """
 
         cfg = load_config()
         channel_count = cfg.get("channel_count", 4)
         flags = self._channel_enabled_flags(channel_count)
-        enabled_channels = {
-            f"CH{i + 1}" for i in range(channel_count) if flags[i]
-        }
-        # 必须由 Slot 监控给出明确 COM 口，避免多个通道抢占同一串口
-        enabled_channels = {
-            ch for ch in enabled_channels if self._slot_ports.get(ch)
-        }
+        enabled_channels = {f"CH{i + 1}" for i in range(channel_count) if flags[i]}
+
+        if only_channel and only_channel not in enabled_channels:
+            self._notify(f"{only_channel} 未勾选“是否测试”，已跳过")
+            return
+        if not enabled_channels:
+            self._notify("没有勾选“是否测试”的通道，已取消启动")
+            return
+
+        ch_cfg = load_channel_config()
+        loc_ids = ch_cfg.get(
+            "location_ids", cfg.get("channel_location_ids", ["", "", "", ""])
+        )
+
+        channels = [only_channel] if only_channel else sorted(
+            enabled_channels, key=lambda c: int(c[2:])
+        )
+        planned: list[tuple[str, str, str, str | None]] = []  # (ch, sn, loc_id, port)
+        for ch in channels:
+            if ch in self._multi_testing_channels:
+                self._notify(f"{ch} 正在测试，已跳过")
+                continue
+            index = int(ch[2:]) - 1
+            loc_id = loc_ids[index] if index < len(loc_ids) else ""
+            sn = ""
+            if self._summary_tab:
+                card = self._summary_tab.get_card(ch)
+                if card:
+                    sn = card.get_sn()
+            planned.append((ch, sn, loc_id, self._slot_ports.get(ch)))
+
+        if not planned:
+            self._notify("没有可启动的通道，已取消启动")
+            return
 
         if only_channel:
-            if only_channel not in enabled_channels:
-                self.log_panel.append_log(
-                    f"{only_channel} 未勾选或未检测到 DUT，已跳过"
-                )
-                return
             ct = self._channel_tabs.get(only_channel)
             if ct:
                 ct.set_running(True)
@@ -484,62 +506,25 @@ class MainWindow(QMainWindow):
             self.log_panel.append_log(f"{only_channel} 手动启动…")
             self._batch_channels.add(only_channel)
         else:
-            if not enabled_channels:
-                self.log_panel.append_log(
-                    "没有可启动的通道（需勾选且已检测到 DUT），已取消启动"
-                )
-                return
-            self._batch_channels = set(enabled_channels)
+            self._batch_channels = {ch for ch, _, _, _ in planned}
             self.control_bar.set_running(True)
             self.status_header.reset()
             self.control_bar.start_timer()
             if self._summary_tab:
                 self._summary_tab.reset_all(clear_counts=False)
                 for ch_id, card in self._summary_tab.cards.items():
-                    if ch_id in enabled_channels:
+                    if ch_id in self._batch_channels:
                         card.set_running()
             self.status_header.set_running()
-            self.log_panel.append_log(
-                f"全局 Start — 启动 {len(enabled_channels)} 个通道"
-            )
+            self.log_panel.append_log(f"全局 Start — 启动 {len(planned)} 个通道")
 
-        ch_cfg = load_channel_config()
-        loc_ids = ch_cfg.get(
-            "location_ids", cfg.get("channel_location_ids", ["", "", "", ""])
-        )
         fail_stop = cfg.get("fail_stop_test", True)
 
-        for i in range(channel_count):
-            ch = f"CH{i + 1}"
-
-            # 未勾选“是否测试” → 仅展示，不参与测试
-            if not flags[i]:
-                continue
-
-            # Windows 未检测到 Slot 串口或未勾选 → 跳过
-            if ch not in enabled_channels:
-                continue
-
-            # only_channel 模式：只启动指定通道
-            if only_channel and ch != only_channel:
-                continue
-
-            # 该通道已在跑 → 跳过
-            if ch in self._multi_testing_channels:
-                continue
-
+        for ch, sn, loc_id, port in planned:
             ct = self._channel_tabs.get(ch)
             if ct:
                 ct.clear_results()
                 ct.set_running(True)
-
-            sn = ""
-            if self._summary_tab:
-                card = self._summary_tab.get_card(ch)
-                if card:
-                    sn = card.get_sn()
-
-            loc_id = loc_ids[i] if i < len(loc_ids) else ""
 
             runner = ChannelRunner(
                 channel_id=ch,
@@ -547,7 +532,7 @@ class MainWindow(QMainWindow):
                 location_id=loc_id,
                 sn=sn,
                 fail_stop=fail_stop,
-                dut_port=self._slot_ports.get(ch),
+                dut_port=port,
             )
             runner.signal_value.connect(self._on_channel_value)
             runner.signal_result.connect(self._on_channel_result)
@@ -574,6 +559,11 @@ class MainWindow(QMainWindow):
         ct = self._channel_tabs.get(ch)
         if ct:
             ct.set_result_color(ch, display, result)
+
+    def _notify(self, msg: str):
+        """启动被拒绝等提示 —— 日志面板与状态栏同时可见。"""
+        self.log_panel.append_log(msg)
+        self.statusBar().showMessage(msg, 8000)
 
     def _on_channel_log(self, ch: str, msg: str):
         ct = self._channel_tabs.get(ch)
