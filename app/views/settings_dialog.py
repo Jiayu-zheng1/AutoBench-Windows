@@ -203,6 +203,7 @@ class _ChannelConfigCard(QFrame):
         super().__init__(parent)
         self._index = index
         self._test_enabled = True
+        self._connected = False
         self._build()
 
     def _build(self):
@@ -264,6 +265,7 @@ class _ChannelConfigCard(QFrame):
         self._loc_edit.setPlaceholderText("如 1-3.4")
         self._loc_edit.setClearButtonEnabled(True)
         self._loc_edit.setMinimumWidth(180)
+        self._loc_edit.textChanged.connect(self._refresh_status)
         dut_row.addWidget(self._loc_edit, 1)
         body.addLayout(dut_row)
 
@@ -284,6 +286,7 @@ class _ChannelConfigCard(QFrame):
 
     def set_location_id(self, val: str):
         self._loc_edit.setText(val)
+        self._refresh_status()
 
     # ── 是否测试 ──
 
@@ -299,31 +302,28 @@ class _ChannelConfigCard(QFrame):
 
     def _on_test_enabled_changed(self, checked: bool):
         self._test_enabled = checked
-        if checked:
-            self._status_text.setText("未配置")
-        else:
-            self._status_text.setText("不测试")
-        self._status_text.setStyleSheet(
-            f"color: {Colors.TEXT_TERTIARY}; background: transparent; border: none;"
-        )
+        self._refresh_status()
 
     def set_status(self, connected: bool):
+        """更新该通道当前是否检测到 DUT 串口。"""
+        self._connected = bool(connected)
+        self._refresh_status()
+
+    def _refresh_status(self):
+        """状态文案：不测试 / 未配置 / 已连接 / 未连接。"""
         if not self._test_enabled:
-            self._status_text.setText("不测试")
-            self._status_text.setStyleSheet(
-                f"color: {Colors.TEXT_TERTIARY}; background: transparent; border: none;"
-            )
-            return
-        if connected:
-            self._status_text.setText("已连接")
-            self._status_text.setStyleSheet(
-                f"color: {Colors.SUCCESS}; font-weight: 600; background: transparent; border: none;"
-            )
+            text, color = "不测试", Colors.TEXT_TERTIARY
+        elif not self.get_location_id():
+            text, color = "未配置", Colors.TEXT_TERTIARY
+        elif self._connected:
+            text, color = "已连接", Colors.SUCCESS
         else:
-            self._status_text.setText("未连接")
-            self._status_text.setStyleSheet(
-                f"color: {Colors.TEXT_TERTIARY}; background: transparent; border: none;"
-            )
+            text, color = "未连接", Colors.TEXT_SECONDARY
+        self._status_text.setText(text)
+        weight = "600" if self._connected and self._test_enabled else "400"
+        self._status_text.setStyleSheet(
+            f"color: {color}; font-weight: {weight}; background: transparent; border: none;"
+        )
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -776,9 +776,9 @@ class SettingsDialog(QDialog):
     def _build_all_cards(self):
         self._build_general_cards()
         self._build_serial_cards()
+        self._build_multi_cards()
         self._build_sfc_cards()
         self._build_instrument_cards()
-        self._build_multi_cards()
         self._card_layout.addStretch()
 
     def _build_instrument_cards(self):
@@ -966,11 +966,11 @@ class SettingsDialog(QDialog):
 
         self._fail_stop_card = _SwitchCard(
             FluentIcon.CANCEL_MEDIUM,
-            "Fail 时停止测试",
-            "测试项失败后是否继续执行后续测试",
+            "Fail 时继续测试",
+            "开启后测试项失败仍继续执行后续测试；关闭则失败后立即停止",
         )
         self._fail_stop_card.switch.setChecked(
-            self._system_config.get("fail_stop_test", True)
+            not self._system_config.get("fail_stop_test", True)
         )
         self._add_card(self._fail_stop_card)
 
@@ -1283,7 +1283,7 @@ class SettingsDialog(QDialog):
             "channel_relay_ports", "channel_instruments",
         ):
             self._system_config.pop(key, None)
-        self._system_config["fail_stop_test"] = self._fail_stop_card.switch.isChecked()
+        self._system_config["fail_stop_test"] = not self._fail_stop_card.switch.isChecked()
         self._system_config["auto_scroll_log"] = (
             self._auto_scroll_card.switch.isChecked()
         )
@@ -1331,6 +1331,22 @@ class SettingsDialog(QDialog):
         if row:
             row.set_status(connected, detail)
 
+    def set_channel_status(self, channel_id: str, connected: bool):
+        """多通道监控的 DUT 插拔事件 → 更新对应通道卡片状态。"""
+        try:
+            index = int(channel_id.upper().replace("CH", "")) - 1
+        except ValueError:
+            return
+        if 0 <= index < len(self._channel_cards):
+            self._channel_cards[index].set_status(connected)
+
+    def _sync_channel_status(self):
+        """用主窗口当前检测到的 Slot 串口刷新通道状态。"""
+        parent = self.parent()
+        slot_ports = getattr(parent, "_slot_ports", {}) if parent else {}
+        for i, card in enumerate(self._channel_cards):
+            card.set_status(bool(slot_ports.get(f"CH{i + 1}")))
+
     def showEvent(self, event):
         super().showEvent(event)
         # 每次打开都重新锁定，必须输密码
@@ -1341,6 +1357,8 @@ class SettingsDialog(QDialog):
         self._set_editing_enabled(False)
         # 从 InstrumentManager 同步当前仪器状态（Dialog 懒创建，之前的信号已丢失）
         self._sync_instrument_status()
+        # 用主窗口已检测到的串口刷新各通道状态
+        self._sync_channel_status()
         # 多通道开启时，每次打开设置页都折叠多通道设置
         if self._multi_channel_card.switch.isChecked():
             self._multi_group.set_collapsed(True)
