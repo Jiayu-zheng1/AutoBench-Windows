@@ -99,9 +99,8 @@ uv run main.py
 ### 5.2 自动测试
 
 1. 设置页 → 串口设置 → 填入 DUT Location path（如 `1-3.4`）；留空则按 Hub 下游端口号自动映射 Slot
-2. 复合设备若同时暴露 `MI_00` / `MI_02`，在「DUT 串口接口」选择实际测试口（如 `MI_02`）
-3. 打开「自动测试模式」开关
-4. 插入 DUT → 自动开始测试；测试中拔出 → 立即中止并判定 Fail，后续测试项跳过；重新插入 → 再次自动测试
+2. 打开「自动测试模式」开关
+3. 插入 DUT → 自动开始测试；测试中拔出 → 立即中止并判定 Fail，后续测试项跳过；重新插入 → 再次自动测试
 
 ### 5.3 多通道测试
 
@@ -212,7 +211,6 @@ method Check_USB_Ready     # 反射调用 TestItem 方法
 | `log_retention_days` | 90 | 日志保留天数，过期自动删除 |
 | `dut_baud_rate` | 921600 | DUT 串口波特率 |
 | `dut_location_id` | `""` | DUT Location path（单通道模式） |
-| `dut_interface` | `""` | 复合设备串口接口，如 `MI_02`；空 = 任意 |
 | `dut_vid` / `dut_pid` | `""` | DUT VID/PID 过滤，如 `290B` / `092F` |
 | `auto_test_mode` | false | 自动测试模式，监控 DUT 插拔即测 |
 | `auto_connect_instruments` | true | 启动时自动检测并连接仪器；关闭后需手动连接 |
@@ -233,7 +231,7 @@ method Check_USB_Ready     # 反射调用 TestItem 方法
 | 方式 | 设置项 |
 |---|---|
 | 保存后立即生效 | 自动测试模式、自动滚动日志、Fail 时继续测试、SFC URL / 在线模式 / VIP、数据保存路径、DUT Location path（单通道）、DUT 波特率、多通道测试模式开关、仪器端口（下次连接生效） |
-| 需要重启软件 | 自动连接仪器、DUT 串口接口、DUT VID / PID、通道数量、多通道通道配置（Location path / 是否测试） |
+| 需要重启软件 | 自动连接仪器、DUT VID / PID、通道数量、多通道通道配置（Location path / 是否测试） |
 
 保存时只有涉及「需要重启」的设置才会弹出重启确认，其余直接生效。
 

@@ -27,17 +27,6 @@ def _list_windows_dut_devices(vid: str = "", pid: str = "") -> list[dict]:
     target_vid = vid.upper().replace("0X", "").strip()
     target_pid = pid.upper().replace("0X", "").strip()
 
-    def _interface(location: str) -> str:
-        text = location or ""
-        match = _re.search(r"USBMI\((\d+)\)", text, _re.IGNORECASE)
-        if match:
-            return f"MI_{int(match.group(1)):02d}"
-        if ":" in text:
-            match = _re.search(r"\.(\d+)\s*$", text.split(":", 1)[1])
-            if match:
-                return f"MI_{int(match.group(1)):02d}"
-        return ""
-
     result = []
     for port in list_ports.comports():
         if getattr(port, "vid", None) is None:
@@ -53,7 +42,6 @@ def _list_windows_dut_devices(vid: str = "", pid: str = "") -> list[dict]:
             "device": port.device,
             "suffix": port.serial_number or "",
             "location_id": location,
-            "interface": _interface(location),
             "vid": port_vid,
             "pid": port_pid,
         })
