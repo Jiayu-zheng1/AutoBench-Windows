@@ -476,7 +476,9 @@ class _InstrumentRow(QFrame):
 
         row.addSpacing(8)
 
-        self._port_combo = ComboBox()
+        # 构造时即挂父控件：无父控件的控件是顶层窗口，
+        # setVisible(True) 会把它临时显示成独立窗口（打开设置时闪几下白窗）
+        self._port_combo = ComboBox(self)
         self._port_combo.setMinimumWidth(200)
         self._port_combo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         ports = _list_serial_ports()
@@ -485,7 +487,7 @@ class _InstrumentRow(QFrame):
         self._port_combo.setVisible(has_usb)
         row.addWidget(self._port_combo, 1)
 
-        self._addr_input = LineEdit()
+        self._addr_input = LineEdit(self)
         self._addr_input.setMinimumWidth(100)
         self._addr_input.setPlaceholderText("GPIB 地址")
         self._addr_input.setVisible(has_gpib)
