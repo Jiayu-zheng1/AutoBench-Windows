@@ -600,59 +600,78 @@ class _InstrumentRow(QFrame):
 # ═══════════════════════════════════════════════════════════════════════════
 
 
-class _SidebarBtn(QPushButton):
-    """左侧标签按钮 — 仿系统设置侧栏。"""
+class _SectionGroup(QFrame):
+    """可折叠设置分组：点击标题展开/收起本组细项卡片。"""
 
-    def __init__(self, icon: FluentIcon, text: str, parent=None):
-        super().__init__(text, parent)  # 直接设 text
-        self._active = False
-        self._icon = icon
-        self._text = text
-        self.setFixedHeight(42)
-        self.setCursor(Qt.PointingHandCursor)
-        self.setCheckable(True)
-        self._update_style()
+    def __init__(self, icon: FluentIcon, title: str, parent=None):
+        super().__init__(parent)
+        self._title = title
+        self._collapsed = True
+        self._build(icon)
 
-    def set_active(self, active: bool):
-        if self._active != active:
-            self._active = active
-            self.setChecked(active)
-            self._update_style()
+    def _build(self, icon: FluentIcon):
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(8)
 
-    def _update_style(self):
-        if self._active:
-            bg = "rgba(0,122,255,0.1)"
-            clr = Colors.PRIMARY
-            wt = "600"
-        else:
-            bg = "transparent"
-            clr = Colors.TEXT_SECONDARY
-            wt = "400"
-
-        self.setStyleSheet(f"""
+        self._header_btn = QPushButton()
+        self._header_btn.setIcon(icon.icon())
+        self._header_btn.setCursor(Qt.PointingHandCursor)
+        self._header_btn.setFixedHeight(44)
+        self._header_btn.setStyleSheet(f"""
             QPushButton {{
-                background-color: {bg};
-                color: {clr};
-                font-weight: {wt};
-                border: none;
-                border-radius: 6px;
+                background-color: white;
+                color: {Colors.TEXT_PRIMARY};
+                border: 1px solid #E5E5EA;
+                border-radius: {BORDER_RADIUS}px;
+                font-size: 14px;
+                font-weight: 600;
                 text-align: left;
-                padding-left: 12px;
-                font-size: 13px;
+                padding-left: 16px;
             }}
-            QPushButton:hover {{
-                background-color: rgba(0,0,0,0.05);
-            }}
+            QPushButton:hover {{ border-color: {Colors.PRIMARY}; }}
         """)
+        self._header_btn.clicked.connect(self.toggle)
+        outer.addWidget(self._header_btn)
+
+        self._body = QWidget()
+        self._body.setStyleSheet("background: transparent;")
+        self._body_layout = QVBoxLayout(self._body)
+        self._body_layout.setContentsMargins(0, 0, 0, 0)
+        self._body_layout.setSpacing(10)
+        outer.addWidget(self._body)
+
+        self.set_collapsed(True)
+
+    @property
+    def body_layout(self) -> QVBoxLayout:
+        return self._body_layout
+
+    @property
+    def is_collapsed(self) -> bool:
+        return self._collapsed
+
+    def toggle(self):
+        self.set_collapsed(not self._collapsed)
+
+    def set_collapsed(self, collapsed: bool):
+        self._collapsed = collapsed
+        self._body.setVisible(not collapsed)
+        self._update_text()
+        self.updateGeometry()
+
+    def _update_text(self):
+        arrow = "▸" if self._collapsed else "▾"
+        self._header_btn.setText(f"{self._title}    {arrow}")
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-#  设置对话框主类 — 左侧标签 + 右侧滚动
+#  设置对话框主类 — 可折叠分组
 # ═══════════════════════════════════════════════════════════════════════════
 
 
 class SettingsDialog(QDialog):
-    """系统风格设置对话框：左侧标签栏 + 右侧滚动卡片，滚动联动高亮。"""
+    """设置对话框：滚动区内按大类折叠分组，展开后编辑细项。"""
 
     signal_reconnect = Signal(str)
     signal_disconnect = Signal(str)
@@ -663,9 +682,8 @@ class SettingsDialog(QDialog):
         self._rows: dict[str, _InstrumentRow] = {}
         self._system_config = load_config()
         self._original_config = dict(self._system_config)
-        self._section_anchors: dict[str, QLabel] = {}  # 段名 → header QLabel
-        self._sidebar_btns: dict[str, _SidebarBtn] = {}
-        self._scroll_locked = False
+        self._sections: dict[str, _SectionGroup] = {}
+        self._current_layout: QVBoxLayout | None = None
         self._is_unlocked = False
 
         self.setWindowTitle("设置")
@@ -706,54 +724,21 @@ class SettingsDialog(QDialog):
         root.addLayout(title_row)
         root.addSpacing(12)
 
-        # ── 左右结构 ──
-        body = QHBoxLayout()
-        body.setSpacing(0)
-
-        # 左侧标签栏
-        sidebar = QWidget()
-        sidebar.setFixedWidth(160)
-        sidebar.setStyleSheet(
-            f"background-color: transparent; border-right: 1px solid {Colors.SEPARATOR};"
-        )
-        sidebar_layout = QVBoxLayout(sidebar)
-        sidebar_layout.setContentsMargins(12, 8, 12, 8)
-        sidebar_layout.setSpacing(4)
-
-        icons = {
-            "仪器设置": FluentIcon.DEVELOPER_TOOLS,
-            "SFC 设置": FluentIcon.GLOBE,
-            "串口设置": FluentIcon.LINK,
-            "通用设置": FluentIcon.SETTING,
-            "系统设置": FluentIcon.APPLICATION,
-        }
-        sidebar_names = ["仪器设置", "SFC 设置", "串口设置", "通用设置", "系统设置"]
-        for name in sidebar_names:
-            btn = _SidebarBtn(icons[name], name)
-            btn.clicked.connect(self._make_scroll_handler(name))
-            sidebar_layout.addWidget(btn)
-            self._sidebar_btns[name] = btn
-        sidebar_layout.addStretch()
-        body.addWidget(sidebar)
-
-        # 右侧滚动区域
+        # ── 单列滚动区：每个大类一个可折叠分组 ──
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)
         self._scroll.setStyleSheet(
             "QScrollArea { border: none; background: transparent; }"
         )
-        self._scroll.verticalScrollBar().valueChanged.connect(self._on_scroll)
 
         self._content = QWidget()
         self._content.setStyleSheet("background: transparent;")
         self._card_layout = QVBoxLayout(self._content)
-        self._card_layout.setContentsMargins(20, 4, 4, 16)
+        self._card_layout.setContentsMargins(0, 4, 4, 16)
         self._card_layout.setSpacing(10)
-        self._card_layout.addStretch()
 
         self._scroll.setWidget(self._content)
-        body.addWidget(self._scroll, 1)
-        root.addLayout(body, 1)
+        root.addWidget(self._scroll, 1)
 
         # 底部保存按钮
         btn_row = QHBoxLayout()
@@ -764,54 +749,13 @@ class SettingsDialog(QDialog):
         btn_row.addWidget(self._save_btn)
         root.addLayout(btn_row)
 
-    def _add_section_header(self, text: str):
-        """在卡片列表中添加分段标题，保存 label 引用用于后续计算锚点。"""
-        if self._card_layout.count():
-            last = self._card_layout.takeAt(self._card_layout.count() - 1)
-            if last.spacerItem():
-                del last
-
-        lbl = QLabel(text)
-        lbl.setFont(_font(11, bold=True))
-        lbl.setStyleSheet(
-            f"color: {Colors.TEXT_SECONDARY}; background: transparent; "
-            f"text-transform: uppercase; letter-spacing: 0.5px; padding: 0 2px;"
-        )
-        self._card_layout.addWidget(lbl)
-        self._card_layout.addStretch()
-        self._section_anchors[text] = lbl  # 存 QLabel 引用
-
-    def _make_scroll_handler(self, section: str):
-        """返回一个闭包：点击侧栏按钮 → 滚动到对应段。"""
-
-        def handler():
-            self._scroll_locked = True
-            lbl = self._section_anchors.get(section)
-            y = lbl.pos().y() if lbl else 0
-            self._scroll.verticalScrollBar().setValue(max(0, y))
-            for name, btn in self._sidebar_btns.items():
-                btn.set_active(name == section)
-            from PySide6.QtCore import QTimer
-
-            QTimer.singleShot(300, lambda: setattr(self, "_scroll_locked", False))
-
-        return handler
-
-    def _on_scroll(self, value: int):
-        """滚动时自动高亮当前可见段。"""
-        if self._scroll_locked:
-            return
-        current = None
-        for name in ["仪器设置", "SFC 设置", "串口设置", "通用设置", "系统设置"]:
-            lbl = self._section_anchors.get(name)
-            if lbl is None:
-                continue
-            y = lbl.pos().y()
-            if value >= y - 30:
-                current = name
-        if current:
-            for name, btn in self._sidebar_btns.items():
-                btn.set_active(name == current)
+    def _begin_section(self, title: str, icon: FluentIcon) -> _SectionGroup:
+        """创建折叠分组并切换后续卡片的插入位置。"""
+        group = _SectionGroup(icon, title)
+        self._card_layout.addWidget(group)
+        self._sections[title] = group
+        self._current_layout = group.body_layout
+        return group
 
     # ── 卡片构建 ────────────────────────────────────────────────────────
 
@@ -821,9 +765,10 @@ class SettingsDialog(QDialog):
         self._build_serial_cards()
         self._build_general_cards()
         self._build_system_cards()
+        self._card_layout.addStretch()
 
     def _build_instrument_cards(self):
-        self._add_section_header("仪器设置")
+        self._begin_section("仪器设置", FluentIcon.DEVELOPER_TOOLS)
 
         self._auto_connect_card = _SwitchCard(
             FluentIcon.CONNECT,
@@ -862,10 +807,8 @@ class SettingsDialog(QDialog):
         refresh_row.addWidget(refresh_btn)
         self._add_layout(refresh_row)
 
-        self._card_layout.addSpacing(20)
-
     def _build_sfc_cards(self):
-        self._add_section_header("SFC 设置")
+        self._begin_section("SFC 设置", FluentIcon.GLOBE)
 
         self._sfc_url_card = _LineEditCard(
             FluentIcon.CLOUD, "SFC Server URL", "SFC 服务器的完整地址"
@@ -897,10 +840,8 @@ class SettingsDialog(QDialog):
             self._sfc_vip_card.edit.setText(stored_vip)
         self._add_card(self._sfc_vip_card)
 
-        self._card_layout.addSpacing(20)
-
     def _build_serial_cards(self):
-        self._add_section_header("串口设置")
+        self._begin_section("串口设置", FluentIcon.LINK)
 
         self._baud_card = _ComboCard(
             FluentIcon.SPEED_HIGH, "DUT 波特率", "与 DUT 串口通信的速率"
@@ -1003,10 +944,8 @@ class SettingsDialog(QDialog):
         if self._multi_channel_card.switch.isChecked():
             self._multi_group.set_collapsed(True)
 
-        self._card_layout.addSpacing(20)
-
     def _build_general_cards(self):
-        self._add_section_header("通用设置")
+        self._begin_section("通用设置", FluentIcon.SETTING)
 
         self._fail_stop_card = _SwitchCard(
             FluentIcon.CANCEL_MEDIUM,
@@ -1027,10 +966,8 @@ class SettingsDialog(QDialog):
         self._log_path_card.clicked.connect(self._on_select_log_path)
         self._add_card(self._log_path_card)
 
-        self._card_layout.addSpacing(20)
-
     def _build_system_cards(self):
-        self._add_section_header("系统设置")
+        self._begin_section("系统设置", FluentIcon.APPLICATION)
 
         self._auto_scroll_card = _SwitchCard(
             FluentIcon.SCROLL,
@@ -1051,24 +988,13 @@ class SettingsDialog(QDialog):
         )
         self._add_card(self._log_retention_card)
 
-        self._card_layout.addStretch()
-
     def _add_card(self, card: QWidget):
-        """插入到末尾 stretch 之前。"""
-        if self._card_layout.count():
-            last = self._card_layout.takeAt(self._card_layout.count() - 1)
-            self._card_layout.addWidget(card)
-            self._card_layout.addItem(last)
-        else:
-            self._card_layout.addWidget(card)
+        """把卡片加入当前分组。"""
+        self._current_layout.addWidget(card)
 
     def _add_layout(self, layout):
-        if self._card_layout.count():
-            last = self._card_layout.takeAt(self._card_layout.count() - 1)
-            self._card_layout.addLayout(layout)
-            self._card_layout.addItem(last)
-        else:
-            self._card_layout.addLayout(layout)
+        """把布局加入当前分组。"""
+        self._current_layout.addLayout(layout)
 
     def _refresh_ports(self):
         ports = _list_serial_ports()
@@ -1379,10 +1305,6 @@ class SettingsDialog(QDialog):
         self._pwd_edit.clear()
         self._pwd_edit.setFocus()
         self._set_editing_enabled(False)
-        # 默认高亮第一段
-        if self._sidebar_btns:
-            first = list(self._sidebar_btns.keys())[0]
-            self._sidebar_btns[first].set_active(True)
         # 从 InstrumentManager 同步当前仪器状态（Dialog 懒创建，之前的信号已丢失）
         self._sync_instrument_status()
         # 多通道开启时，每次打开设置页都折叠多通道设置
