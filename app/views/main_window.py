@@ -3,7 +3,6 @@
 from app.utils.logger import get_logger
 
 logger = get_logger("MainWindow")
-from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
@@ -26,7 +25,6 @@ from app.utils.config import (
 )
 from app.utils.constants import APP_NAME
 from app.utils.limits_loader import LimitsLoader
-from app.views.about_dialog import AboutDialog
 from app.views.channel_tab import ChannelTab
 from app.views.control_bar import ControlBar
 from app.views.log_panel import LogPanel
@@ -81,7 +79,6 @@ class MainWindow(QMainWindow):
         self.setStyleSheet(stylesheet())
 
         self._build_ui()
-        self._build_menu_bar()
         self._load_csv()
         self._init_log()
         self._connect_signals()
@@ -162,71 +159,6 @@ class MainWindow(QMainWindow):
 
         root.addWidget(self._stacked, 1)
 
-    # ── 菜单栏 ────────────────────────────────────────────────────────
-
-    def _build_menu_bar(self):
-        mb = self.menuBar()
-
-        app_menu = mb.addMenu(APP_NAME)
-        about_action = QAction(f"关于 {APP_NAME}", self)
-        about_action.triggered.connect(self._show_about)
-        app_menu.addAction(about_action)
-
-        app_menu.addSeparator()
-        settings_action = QAction("仪器设置…", self)
-        settings_action.setShortcut(QKeySequence("Ctrl+,"))
-        settings_action.triggered.connect(self._show_instrument_settings)
-        app_menu.addAction(settings_action)
-
-        app_menu.addSeparator()
-        quit_action = QAction(f"退出 {APP_NAME}", self)
-        quit_action.setShortcut(QKeySequence.Quit)
-        quit_action.triggered.connect(self.close)
-        app_menu.addAction(quit_action)
-
-        file_menu = mb.addMenu("文件")
-        export_action = QAction("导出日志…", self)
-        export_action.setShortcut(QKeySequence("Ctrl+E"))
-        file_menu.addAction(export_action)
-        file_menu.addSeparator()
-        close_action = QAction("关闭窗口", self)
-        close_action.setShortcut(QKeySequence.Close)
-        close_action.triggered.connect(self.close)
-        file_menu.addAction(close_action)
-
-        edit_menu = mb.addMenu("编辑")
-        undo_action = QAction("撤销", self)
-        undo_action.setShortcut(QKeySequence.Undo)
-        edit_menu.addAction(undo_action)
-        redo_action = QAction("重做", self)
-        redo_action.setShortcut(QKeySequence.Redo)
-        edit_menu.addAction(redo_action)
-        edit_menu.addSeparator()
-        cut_action = QAction("剪切", self)
-        cut_action.setShortcut(QKeySequence.Cut)
-        edit_menu.addAction(cut_action)
-        copy_action = QAction("复制", self)
-        copy_action.setShortcut(QKeySequence.Copy)
-        edit_menu.addAction(copy_action)
-        paste_action = QAction("粘贴", self)
-        paste_action.setShortcut(QKeySequence.Paste)
-        edit_menu.addAction(paste_action)
-        select_all = QAction("全选", self)
-        select_all.setShortcut(QKeySequence.SelectAll)
-        edit_menu.addAction(select_all)
-
-        view_menu = mb.addMenu("视图")
-        instr_action = QAction("仪器设置…", self)
-        instr_action.setShortcut(QKeySequence("Ctrl+,"))
-        instr_action.triggered.connect(self._show_instrument_settings)
-        view_menu.addAction(instr_action)
-
-        window_menu = mb.addMenu("窗口")
-        minimize_action = QAction("最小化", self)
-        minimize_action.setShortcut(QKeySequence("Ctrl+M"))
-        minimize_action.triggered.connect(self.showMinimized)
-        window_menu.addAction(minimize_action)
-
     # ── CSV 加载 ───────────────────────────────────────────────────────
 
     def _load_csv(self):
@@ -252,10 +184,6 @@ class MainWindow(QMainWindow):
         self._instr_mgr.signal_device_status.connect(self.control_bar.set_device_status)
         self._instr_mgr.signal_all_checked.connect(self._on_all_instruments_checked)
         self._sync_auto_mode()
-
-    def _show_about(self):
-        """打开"关于"窗口。"""
-        AboutDialog(self).exec()
 
     def _show_instrument_settings(self):
         if self._instr_dialog is None:
