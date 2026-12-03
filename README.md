@@ -113,7 +113,7 @@ AutoBench/
     │       ├── ps_it6382.py          # IT6382 可编程电源（3 通道）
     │       └── relay_board.py        # 继电器板（v0/v1 两版）
     ├── views/
-    │   ├── main_window.py            # 主窗口（菜单栏 + QStackedWidget）
+    │   ├── main_window.py            # 主窗口（QStackedWidget，无菜单栏）
     │   ├── control_bar.py            # 顶栏（仪器状态/SN/Start/计时器）
     │   ├── status_header.py          # 状态卡片（Pass/Fail计数/状态）
     │   ├── test_table.py             # 测试结果表格（锚点模式处理重复 SubTestName）
@@ -121,7 +121,6 @@ AutoBench/
     │   ├── settings_dialog.py        # 系统风格设置（5 标签页）
     │   ├── channel_tab.py            # 多通道单通道 Tab（SN+表格+日志）
     │   ├── summary_tab.py            # 多通道汇总 Tab（网格 PASS/FAIL）
-    │   ├── about_dialog.py           # 关于窗口（版本/简介/仓库地址）
     │   ├── animations.py             # 脉冲呼吸 / 淡入淡出
     │   └── theme.py                  # 主题（色彩/字体/QSS）
     └── utils/
@@ -418,5 +417,3 @@ AutoBench 是面向产线/实验室的串口测试上位机。所有测试逻辑
 - **版本**：`1.0.1`（`APP_VERSION`，定义在 `app/utils/constants.py`）
 - **许可**：Apache License 2.0
 - **仓库**：<https://github.com/Jiayu-zheng1/AutoBench-Windows>
-
-程序内「菜单栏 → AutoBench → 关于 AutoBench」可查看同一份信息。
