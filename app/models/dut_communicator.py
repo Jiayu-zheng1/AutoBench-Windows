@@ -6,6 +6,7 @@
 import time
 
 from app.models.device import Device, get_ports
+from app.utils.config import load_config
 from app.utils.logger import get_logger
 
 logger = get_logger("DUT")
@@ -57,7 +58,8 @@ class DutCommunicator:
                     time.sleep(0.1)
                     continue
                 dut = Device()
-                dut.open_get_port(port=port_path, baudrate=921600)
+                baud = int(load_config().get("dut_baud_rate", 921600) or 921600)
+                dut.open_get_port(port=port_path, baudrate=baud)
                 if dut.ser and dut.ser.is_open:
                     logger.info(f"DUT 连接成功: {port_path}")
                     self.dut = dut

@@ -59,6 +59,16 @@ DEFAULTS = {
     "channel_location_ids": ["", "", "", ""],  # 每个通道的 DUT location path
 }
 
+# 这些键由启动时创建的监控/线程读取，修改后必须重启进程才能生效；
+# 其余设置保存后立即应用（见 SettingsDialog._on_save 与 MainWindow.restart_application）。
+RESTART_REQUIRED_KEYS = {
+    "auto_connect_instruments": "自动连接仪器",
+    "dut_interface": "DUT 串口接口",
+    "dut_vid": "DUT VID",
+    "dut_pid": "DUT PID",
+    "channel_count": "通道数量",
+}
+
 
 def _read_json(path: str) -> dict:
     try:
