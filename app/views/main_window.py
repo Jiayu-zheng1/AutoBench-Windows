@@ -199,10 +199,21 @@ class MainWindow(QMainWindow):
             dlg.signal_restart.connect(self.restart_application)
             dlg.finished.connect(self._sync_auto_mode)  # 关闭后同步模式
             self._instr_mgr.signal_device_status.connect(dlg.set_device_status)
+            if self._multi_monitor:
+                self._bind_dialog_channel_signals(self._multi_monitor, dlg)
             self._instr_dialog = dlg
         self._instr_dialog.show()
         self._instr_dialog.raise_()
         self._instr_dialog.activateWindow()
+
+    def _bind_dialog_channel_signals(self, monitor, dialog):
+        """把多通道 DUT 插拔事件转发给设置页，实时刷新通道状态。"""
+        monitor.channel_dut_detected.connect(
+            lambda ch, _device: dialog.set_channel_status(ch, True)
+        )
+        monitor.channel_dut_lost.connect(
+            lambda ch: dialog.set_channel_status(ch, False)
+        )
 
     def restart_application(self):
         """设置保存后重启：先停止后台线程，再拉起新进程并退出当前进程。"""
@@ -360,6 +371,8 @@ class MainWindow(QMainWindow):
         )
         self._multi_monitor.channel_dut_detected.connect(self._on_channel_dut_detected)
         self._multi_monitor.channel_dut_lost.connect(self._on_channel_dut_lost)
+        if self._instr_dialog is not None:
+            self._bind_dialog_channel_signals(self._multi_monitor, self._instr_dialog)
         self._multi_monitor.start()
 
     def _on_channel_dut_detected(self, channel_id: str, device: str):
