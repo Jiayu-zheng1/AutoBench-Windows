@@ -22,10 +22,9 @@
 7. [项目结构](#7-项目结构)
 8. [架构设计](#8-架构设计)
 9. [仪器支持](#9-仪器支持)
-10. [开发与测试](#10-开发与测试)
-11. [打包发布](#11-打包发布)
-12. [维护](#12-维护)
-13. [许可](#13-许可)
+10. [打包发布](#10-打包发布)
+11. [维护](#11-维护)
+12. [许可](#12-许可)
 
 ## 1. 简介
 
@@ -361,17 +360,7 @@ AutoBench/
 | IT6382 程控电源 | GPIB（NI-VISA）/ USB 串口（自动检测） | 3 路独立输出、电压/电流读取 |
 | Relayboard | 串口直连，v0（19200 baud）/ v1（9600 baud + 校验） | 8 路独立控制、批量控制、电源保护自动断电 |
 
-## 10. 开发与测试
-
-```bash
-uv sync                                  # 安装依赖（含 dev 组）
-uvx ruff==0.17.3 check .                 # 静态检查（与 CI 一致）
-python -m unittest discover -s tests -v  # 单元测试
-```
-
-CI（`.github/workflows/ci.yml`）在 Pull Request 上执行 Ruff Check 与 unittest；`.github/workflows/code-review.yml` 会对 PR 评论 Ruff 问题。
-
-## 11. 打包发布
+## 10. 打包发布
 
 使用 PyInstaller 生成 Windows 可执行程序：
 
@@ -381,7 +370,7 @@ pyinstaller --windowed --name AutoBench --add-data "resources;resources" main.py
 
 输出 `dist/AutoBench.exe`，`resources` 目录需随程序一起分发。
 
-## 12. 维护
+## 11. 维护
 
 - **修改测试项**：编辑 `resources/Main.csv` + `resources/Limits.csv`
 - **新增测试项**：两张 CSV 各加一行，SubTestName 对应即可，无需改代码
@@ -390,6 +379,6 @@ pyinstaller --windowed --name AutoBench --add-data "resources;resources" main.py
 - **日志**：`<log_path>/unit-archive/<SN>/<时间戳>/test.log`
 - **CSV 报表**：单颗 DUT 写入 `<log_path>/unit-archive/<SN>/<时间戳>/records.csv`；日聚合写入 `<log_path>/Test_CSV/<YYYYMMDD>.csv`，含 `Slot` 列（单通道为 1）与 `Test Pass/Fail Status`
 
-## 13. 许可
+## 12. 许可
 
 [Apache License 2.0](LICENSE)
