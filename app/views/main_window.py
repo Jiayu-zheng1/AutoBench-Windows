@@ -164,6 +164,7 @@ class MainWindow(QMainWindow):
     def _load_csv(self):
         try:
             self._test_plan = LimitsLoader(logger).load_test_data()
+            print(self._test_plan.headers)
             self.test_table.load_config(self._test_plan.steps, self._test_plan.headers)
         except FileNotFoundError:
             QMessageBox.warning(
@@ -263,6 +264,7 @@ class MainWindow(QMainWindow):
             else:
                 self._stacked.setCurrentIndex(0)
                 self.control_bar.set_multi_mode(False)
+                self.status_header.setVisible(True)
                 self._dut_monitor.set_location_id(loc)
                 self._dut_monitor.resume()
                 if self._multi_monitor:
@@ -450,6 +452,8 @@ class MainWindow(QMainWindow):
 
         self._multi_page_layout.addWidget(self._tab_widget)
         self.control_bar.set_multi_mode(True)
+        # 多通道页的状态由各通道卡片展示，隐藏全局 Pass/Fail 状态条
+        self.status_header.setVisible(False)
 
     def _start_multi_test(self, only_channel: str = ""):
         """多通道并行测试。only_channel 为空=全通道启动，指定=只启动该通道。
