@@ -34,6 +34,7 @@ from qfluentwidgets import (
 )
 
 from app.utils.config import (
+    RESTART_REQUIRED_KEYS,
     load_channel_config,
     load_config,
     save_channel_config,
@@ -53,6 +54,17 @@ from app.controllers.instrument_manager import InstrumentManager
 
 def _list_serial_ports():
     return [p.device for p in serial.tools.list_ports.comports()]
+
+
+def _channel_cfg_signature(cfg: dict) -> tuple[tuple[str, ...], tuple[bool, ...]]:
+    """把通道配置补齐到 8 项后比较，忽略文件里只存了前 N 项的差异。"""
+    ids = ["", "", "", "", "", "", "", ""]
+    flags = [True, True, True, True, True, True, True, True]
+    for i, value in enumerate((cfg.get("location_ids") or [])[:8]):
+        ids[i] = value or ""
+    for i, value in enumerate((cfg.get("channels_enabled") or [])[:8]):
+        flags[i] = bool(value)
+    return tuple(ids), tuple(flags)
 
 
 def _font(size: int = 12, bold: bool = False) -> QFont:
@@ -675,6 +687,7 @@ class SettingsDialog(QDialog):
 
     signal_reconnect = Signal(str)
     signal_disconnect = Signal(str)
+    signal_restart = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -682,6 +695,7 @@ class SettingsDialog(QDialog):
         self._rows: dict[str, _InstrumentRow] = {}
         self._system_config = load_config()
         self._original_config = dict(self._system_config)
+        self._original_channel_cfg = dict(load_channel_config())
         self._sections: dict[str, _SectionGroup] = {}
         self._current_layout: QVBoxLayout | None = None
         self._is_unlocked = False
@@ -773,7 +787,7 @@ class SettingsDialog(QDialog):
         self._auto_connect_card = _SwitchCard(
             FluentIcon.CONNECT,
             "自动连接仪器",
-            "启动软件时自动检测并连接三台仪器；关闭后需在下方手动连接",
+            "启动软件时自动检测并连接三台仪器；关闭后需在下方手动连接（修改后需重启）",
         )
         self._auto_connect_card.switch.setChecked(
             self._system_config.get("auto_connect_instruments", True)
@@ -841,10 +855,10 @@ class SettingsDialog(QDialog):
         self._add_card(self._sfc_vip_card)
 
     def _build_serial_cards(self):
-        self._begin_section("串口设置", FluentIcon.LINK)
+        self._begin_section("单通道串口设置", FluentIcon.LINK)
 
         self._baud_card = _ComboCard(
-            FluentIcon.SPEED_HIGH, "DUT 波特率", "与 DUT 串口通信的速率"
+            FluentIcon.SPEED_HIGH, "DUT 波特率", "与 DUT 串口通信的速率（单/多通道共用）"
         )
         self._baud_card.combo.addItems(["9600", "115200", "921600"])
         self._baud_card.combo.setCurrentText(
@@ -855,7 +869,7 @@ class SettingsDialog(QDialog):
         self._location_id_card = _LineEditCard(
             FluentIcon.PIN,
             "DUT Location path",
-            "USB 物理端口路径（如 1-3.4），用于自动模式识别 DUT",
+            "单通道模式下的 USB 物理端口路径（如 1-3.4），用于自动模式识别 DUT",
         )
         stored_loc = self._system_config.get("dut_location_id", "")
         if stored_loc:
@@ -866,7 +880,7 @@ class SettingsDialog(QDialog):
         self._interface_card = _ComboCard(
             FluentIcon.LINK,
             "DUT 串口接口",
-            "复合设备同时暴露 MI_00 / MI_02 时，选择实际用于测试的接口",
+            "复合设备同时暴露 MI_00 / MI_02 时，选择实际用于测试的接口（单/多通道共用，修改后需重启）",
         )
         self._interface_card.combo.addItems(
             ["任意", "MI_00", "MI_01", "MI_02", "MI_03"]
@@ -878,18 +892,29 @@ class SettingsDialog(QDialog):
         self._auto_test_card = _SwitchCard(
             FluentIcon.ROBOT,
             "自动测试模式",
-            "开启后监控 DUT 串口，检测到连接自动开始测试（无需点 Start）",
+            "开启后监控 DUT 串口，检测到连接自动开始测试（单/多通道共用，无需点 Start）",
         )
         self._auto_test_card.switch.setChecked(
             self._system_config.get("auto_test_mode", False)
         )
         self._add_card(self._auto_test_card)
 
-        # ── 多通道测试 ──
+        # DUT 设备列表（单/多通道共用）
+        self._dut_list_card = _PushSettingCard(
+            FluentIcon.INFO,
+            "可用 DUT 设备",
+            "点击输入 VID/PID 查询匹配的 DUT 串口，复制 Location path 到通道配置（单/多通道共用）",
+        )
+        self._dut_list_card.clicked.connect(self._on_show_dut_list)
+        self._add_card(self._dut_list_card)
+
+        # ── 多通道串口设置 ──
+        self._begin_section("多通道串口设置", FluentIcon.IOT)
+
         self._multi_channel_card = _SwitchCard(
             FluentIcon.IOT,
             "多通道测试模式",
-            "开启后同时测试多个 DUT，每个通道独立串口（需重启软件生效）",
+            "开启后同时测试多个 DUT，每个通道独立串口（切换即时生效）",
         )
         self._multi_channel_card.switch.setChecked(
             self._system_config.get("multi_channel_mode", False)
@@ -897,20 +922,11 @@ class SettingsDialog(QDialog):
         self._multi_channel_card.switch.checkedChanged.connect(self._on_multi_channel_toggled)
         self._add_card(self._multi_channel_card)
 
-        # DUT 设备列表
-        self._dut_list_card = _PushSettingCard(
-            FluentIcon.INFO,
-            "可用 DUT 设备",
-            "点击输入 VID/PID 查询匹配的 DUT 串口，复制 Location path 到通道配置",
-        )
-        self._dut_list_card.clicked.connect(self._on_show_dut_list)
-        self._add_card(self._dut_list_card)
-
         # 通道数量
         self._channel_count_card = _ComboCard(
             FluentIcon.MENU,
             "通道数量",
-            "同时测试的 DUT 数量",
+            "同时测试的 DUT 数量（修改后需重启）",
         )
         self._channel_count_card.combo.addItems([str(i) for i in range(1, 9)])
         self._channel_count_card.combo.setCurrentText(
@@ -1041,7 +1057,10 @@ class SettingsDialog(QDialog):
         form.addStretch()
         root.addLayout(form)
 
-        hint = QLabel("只列出 Class Ports 中匹配 VID/PID 的串口；复制 Location path 填入通道配置。")
+        hint = QLabel(
+            "只列出 Class Ports 中匹配 VID/PID 的串口；复制 Location path 填入通道配置。"
+            "VID/PID 修改后需重启生效。"
+        )
         hint.setStyleSheet(f"color: {Colors.TEXT_SECONDARY}; background: transparent;")
         root.addWidget(hint)
 
@@ -1275,22 +1294,39 @@ class SettingsDialog(QDialog):
         )
         save_config(self._system_config)
 
-        # 对比原始配置，有变更才提示重启
-        if self._system_config != self._original_config:
-            import os as _os
-            import sys as _sys
-
+        # 只有监控/线程启动时读取的键才需要重启，其余设置立即生效
+        restart_items = self._restart_required_changes()
+        if restart_items:
             reply = QMessageBox.question(
                 self, "重启确认",
-                "设置已变更，重启软件后生效。",
+                "以下设置需要重启软件后生效：\n· "
+                + "\n· ".join(restart_items)
+                + "\n\n是否立即重启？",
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes,
             )
             self.close()
             if reply == QMessageBox.Yes:
-                python = _sys.executable
-                _os.execl(python, python, *_sys.argv)
+                self.signal_restart.emit()
         else:
+            self._show_info_bar("已保存", "设置已生效")
             self.close()
+
+    def _restart_required_changes(self) -> list[str]:
+        """返回本次保存中需要重启才能生效的设置项。"""
+        changed = [
+            label
+            for key, label in RESTART_REQUIRED_KEYS.items()
+            if self._system_config.get(key) != self._original_config.get(key)
+        ]
+        new_channel = {
+            "location_ids": [c.get_location_id() for c in self._channel_cards[:8]],
+            "channels_enabled": [c.is_test_enabled() for c in self._channel_cards[:8]],
+        }
+        if _channel_cfg_signature(new_channel) != _channel_cfg_signature(
+            self._original_channel_cfg or {}
+        ):
+            changed.append("多通道通道配置（Location path / 是否测试）")
+        return changed
 
     def set_device_status(self, device_name: str, connected: bool, detail: str):
         row = self._rows.get(device_name)
@@ -1312,6 +1348,7 @@ class SettingsDialog(QDialog):
             self._multi_group.set_collapsed(True)
         # 快照当前配置，用于保存时对比是否有变更
         self._original_config = dict(self._system_config)
+        self._original_channel_cfg = dict(load_channel_config())
 
     def _sync_instrument_status(self):
         """从 InstrumentManager 拉取当前连接状态更新 UI。"""

@@ -1,9 +1,14 @@
-"""主窗口 — Windows 菜单栏 + 键盘快捷键 + 仪器副窗口 + 多通道支持。"""
+"""主窗口 — 仪器状态 + 单/多通道测试 + 设置入口。"""
+
+import os
+import sys
 
 from app.utils.logger import get_logger
 
 logger = get_logger("MainWindow")
+from PySide6.QtCore import QProcess
 from PySide6.QtWidgets import (
+    QApplication,
     QMainWindow,
     QMessageBox,
     QStackedWidget,
@@ -50,6 +55,7 @@ class MainWindow(QMainWindow):
 
         self._instr_mgr = InstrumentManager.instance()
         self._instr_dialog: SettingsDialog | None = None
+        self._restarting = False
         self._slot_ports: dict[str, str] = {}
         self._runner_by_channel: dict[str, ChannelRunner] = {}
         self._single_dut_port: str | None = None
@@ -190,12 +196,37 @@ class MainWindow(QMainWindow):
             dlg = SettingsDialog(self)
             dlg.signal_reconnect.connect(self._on_instr_reconnect)
             dlg.signal_disconnect.connect(self._on_instr_disconnect)
+            dlg.signal_restart.connect(self.restart_application)
             dlg.finished.connect(self._sync_auto_mode)  # 关闭后同步模式
             self._instr_mgr.signal_device_status.connect(dlg.set_device_status)
             self._instr_dialog = dlg
         self._instr_dialog.show()
         self._instr_dialog.raise_()
         self._instr_dialog.activateWindow()
+
+    def restart_application(self):
+        """设置保存后重启：先停止后台线程，再拉起新进程并退出当前进程。"""
+        if self._restarting:
+            return
+        self._restarting = True
+        logger.info("正在重启应用…")
+
+        if getattr(sys, "frozen", False):
+            program, args = sys.executable, sys.argv[1:]
+        else:
+            program, args = sys.executable, sys.argv
+
+        # 先隐藏窗口再关闭：closeEvent 要等线程退出，避免界面显示“未响应”
+        self.hide()
+        QApplication.processEvents()
+        self.close()  # closeEvent：停止 runner、监控线程与仪器连接
+
+        started = QProcess.startDetached(program, args, os.getcwd())
+        logger.info(f"新进程启动{'成功' if started else '失败'}")
+
+        app = QApplication.instance()
+        if app:
+            app.quit()
 
     def _on_instr_reconnect(self, device_name: str):
         if device_name:
