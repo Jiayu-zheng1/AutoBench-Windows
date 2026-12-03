@@ -68,7 +68,6 @@ class MainWindow(QMainWindow):
         # DUT 监控线程 — 轮询 pyserial，按 Location path 检测串口（单通道模式用）
         self._dut_monitor = create_dut_monitor(
             location_id=loc,
-            interface=cfg.get("dut_interface", ""),
             vid=cfg.get("dut_vid", ""),
             pid=cfg.get("dut_pid", ""),
         )
@@ -365,7 +364,6 @@ class MainWindow(QMainWindow):
 
         self._multi_monitor = create_multi_channel_monitor(
             channel_loc_map,
-            interface=cfg.get("dut_interface", ""),
             vid=cfg.get("dut_vid", ""),
             pid=cfg.get("dut_pid", ""),
         )

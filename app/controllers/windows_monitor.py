@@ -88,25 +88,7 @@ def slot_from_location(location: str) -> int | None:
     return None
 
 
-def interface_from_location(location: str) -> str:
-    """从 pyserial location 推断复合设备接口号，如 1-2.4:x.2 或 USBMI(2) → MI_02。"""
-    text = location or ""
-    match = re.search(r"USBMI\((\d+)\)", text, re.IGNORECASE)
-    if match:
-        return f"MI_{int(match.group(1)):02d}"
-    match = re.search(r"MI[_-]?(\d+)", text, re.IGNORECASE)
-    if match:
-        return f"MI_{int(match.group(1)):02d}"
-    if ":" in text:
-        tail = text.split(":", 1)[1]
-        match = re.search(r"\.(\d+)\s*$", tail)
-        if match:
-            return f"MI_{int(match.group(1)):02d}"
-    return ""
-
-
-def _matching_ports(predicate=None, interface: str = "", vid: str = "",
-                    pid: str = "") -> list:
+def _matching_ports(predicate=None, vid: str = "", pid: str = "") -> list:
     ports = []
     pnp_map = None
     target_vid = vid.upper().replace("0X", "").strip()
@@ -133,10 +115,6 @@ def _matching_ports(predicate=None, interface: str = "", vid: str = "",
         if not location:
             # FTDI 等驱动可能隐藏 location，且 PnP 也没有可用路径
             continue
-        if interface:
-            iface = interface_from_location(location)
-            if iface and iface.upper() != interface.upper():
-                continue
         if predicate and not predicate(port):
             continue
         ports.append(port)
@@ -150,11 +128,10 @@ class WindowsDutMonitor(QThread):
     dut_detected = Signal(str)
     dut_lost = Signal()
 
-    def __init__(self, location_id: str = "", interface: str = "",
-                 vid: str = "", pid: str = "", parent=None):
+    def __init__(self, location_id: str = "", vid: str = "", pid: str = "",
+                 parent=None):
         super().__init__(parent)
         self.location_id = location_id
-        self.interface = interface
         self.vid = vid
         self.pid = pid
         self._paused = False
@@ -174,9 +151,7 @@ class WindowsDutMonitor(QThread):
         self._stop_event.set()
 
     def _scan(self):
-        return _matching_ports(
-            interface=self.interface, vid=self.vid, pid=self.pid
-        )
+        return _matching_ports(vid=self.vid, pid=self.pid)
 
     def run(self):
         while not self._stop_event.is_set():
@@ -213,10 +188,9 @@ class WindowsMultiChannelDutMonitor(QThread):
     channel_dut_detected = Signal(str, str)
     channel_dut_lost = Signal(str)
 
-    def __init__(self, channel_loc_map: dict[str, str], interface: str = "",
-                 vid: str = "", pid: str = "", parent=None):
+    def __init__(self, channel_loc_map: dict[str, str], vid: str = "",
+                 pid: str = "", parent=None):
         super().__init__(parent)
-        self.interface = interface
         self.vid = vid
         self.pid = pid
         self._channel_locs = {
@@ -257,9 +231,7 @@ class WindowsMultiChannelDutMonitor(QThread):
         self._stop_event.set()
 
     def _scan(self) -> dict[str, str]:
-        ports = _matching_ports(
-            interface=self.interface, vid=self.vid, pid=self.pid
-        )
+        ports = _matching_ports(vid=self.vid, pid=self.pid)
         current: dict[str, str] = {}
         used: set[str] = set()
 

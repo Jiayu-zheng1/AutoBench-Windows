@@ -43,7 +43,6 @@ DEFAULTS = {
     "log_path": "~/Documents/AutoBench",  # 数据根目录：日志/CSV 子目录在此之下
     "dut_baud_rate": 921600,
     "dut_location_id": "",
-    "dut_interface": "",  # Windows 复合设备接口，如 MI_02；空=任意
     "dut_vid": "",        # Windows DUT VID 过滤，如 290B
     "dut_pid": "",        # Windows DUT PID 过滤，如 092F
     "auto_test_mode": False,
@@ -63,7 +62,6 @@ DEFAULTS = {
 # 其余设置保存后立即应用（见 SettingsDialog._on_save 与 MainWindow.restart_application）。
 RESTART_REQUIRED_KEYS = {
     "auto_connect_instruments": "自动连接仪器",
-    "dut_interface": "DUT 串口接口",
     "dut_vid": "DUT VID",
     "dut_pid": "DUT PID",
     "channel_count": "通道数量",

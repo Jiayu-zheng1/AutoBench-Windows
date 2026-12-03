@@ -877,18 +877,6 @@ class SettingsDialog(QDialog):
         self._location_id_card.edit.setPlaceholderText("如 1-3.4")
         self._add_card(self._location_id_card)
 
-        self._interface_card = _ComboCard(
-            FluentIcon.LINK,
-            "DUT 串口接口",
-            "复合设备同时暴露 MI_00 / MI_02 时，选择实际用于测试的接口（单/多通道共用，修改后需重启）",
-        )
-        self._interface_card.combo.addItems(
-            ["任意", "MI_00", "MI_01", "MI_02", "MI_03"]
-        )
-        stored_iface = self._system_config.get("dut_interface", "")
-        self._interface_card.combo.setCurrentText(stored_iface or "任意")
-        self._add_card(self._interface_card)
-
         self._auto_test_card = _SwitchCard(
             FluentIcon.ROBOT,
             "自动测试模式",
@@ -1085,11 +1073,11 @@ class SettingsDialog(QDialog):
             if not paths:
                 result.setPlainText("未找到匹配的 DUT 串口设备")
                 return
-            lines = ["Location path\t串口（接口）\tVID:PID"]
+            lines = ["Location path\t串口\tVID:PID"]
             for path in paths:
                 items = groups[path]
                 ports = ", ".join(
-                    f"{d['device']}({d.get('interface') or '-'})" for d in items
+                    d["device"] for d in items
                 )
                 vp = f"{items[0].get('vid', '')}:{items[0].get('pid', '')}"
                 lines.append(f"{path}\t{ports}\t{vp}")
@@ -1193,8 +1181,6 @@ class SettingsDialog(QDialog):
         # 串口设置
         self._baud_card.combo.setEnabled(enabled)
         self._location_id_card.edit.setEnabled(enabled)
-        if self._interface_card is not None:
-            self._interface_card.combo.setEnabled(enabled)
         self._auto_test_card.switch.setEnabled(enabled)
         # 多通道设置
         self._multi_channel_card.switch.setEnabled(enabled)
@@ -1259,9 +1245,6 @@ class SettingsDialog(QDialog):
         self._system_config["sfc_vip"] = self._sfc_vip_card.edit.text().strip()
         self._system_config["dut_baud_rate"] = int(self._baud_card.combo.currentText())
         self._system_config["dut_location_id"] = self._location_id_card.edit.text().strip()
-        if self._interface_card is not None:
-            iface = self._interface_card.combo.currentText()
-            self._system_config["dut_interface"] = "" if iface == "任意" else iface
         self._system_config["auto_test_mode"] = self._auto_test_card.switch.isChecked()
         self._system_config["multi_channel_mode"] = self._multi_channel_card.switch.isChecked()
         self._system_config["channel_count"] = int(self._channel_count_card.combo.currentText())
@@ -1278,6 +1261,7 @@ class SettingsDialog(QDialog):
         self._system_config["channel_location_ids"] = loc_ids
         self._system_config["channel_test_enabled"] = enabled_flags
         for key in (
+            "dut_interface",  # 已移除的复合设备接口设置
             "channel_dmm_modes", "channel_dmm_ports",
             "channel_ps_modes", "channel_ps_ports",
             "channel_relay_ports", "channel_instruments",
