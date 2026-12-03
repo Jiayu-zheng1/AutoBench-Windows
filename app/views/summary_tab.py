@@ -15,6 +15,12 @@ from PySide6.QtWidgets import (
 from app.views.theme import FONT_FAMILY, MARGIN, Colors
 
 
+# 高饱和背景色上的状态文字（深色保证对比度）
+_TEXT_RUNNING = "#7A6200"
+_TEXT_PASS = "#1E6B22"
+_TEXT_FAIL = "#9E2416"
+
+
 class _ChannelCard(QFrame):
     """单通道状态卡片：显示通道名、PASS/FAIL、统计。"""
 
@@ -33,17 +39,7 @@ class _ChannelCard(QFrame):
 
     def _build(self):
         self.setMinimumSize(300, 210)
-        self.setStyleSheet(f"""
-            _ChannelCard {{
-                background-color: {Colors.CONTROL_BG};
-                border: 1px solid {Colors.SEPARATOR};
-                border-radius: 10px;
-            }}
-            _ChannelCard:hover {{
-                border-color: {Colors.PRIMARY};
-                background-color: #E8F0FE;
-            }}
-        """)
+        self._apply_state("idle")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 12, 16, 12)
         layout.setSpacing(4)
@@ -86,23 +82,23 @@ class _ChannelCard(QFrame):
         metrics = QHBoxLayout()
         metrics.setSpacing(8)
         self._metric_values: dict[str, QLabel] = {}
-        for key, label, color in (
-            ("input", "Input", Colors.TEXT_PRIMARY),
-            ("pass", "Pass", Colors.SUCCESS),
-            ("fail", "Fail", Colors.DANGER),
+        for key, label in (
+            ("input", "Input"),
+            ("pass", "Pass"),
+            ("fail", "Fail"),
         ):
             col = QVBoxLayout()
             col.setSpacing(0)
             value = QLabel("0")
             value.setFont(QFont(FONT_FAMILY.split(",")[0].strip('"'), 16, QFont.Bold))
             value.setStyleSheet(
-                f"color: {color}; background: transparent; border: none;"
+                f"color: {Colors.TEXT_PRIMARY}; background: transparent; border: none;"
             )
             value.setAlignment(Qt.AlignCenter)
             caption = QLabel(label)
-            caption.setFont(QFont(FONT_FAMILY.split(",")[0].strip('"'), 9))
+            caption.setFont(QFont(FONT_FAMILY.split(",")[0].strip('"'), 10))
             caption.setStyleSheet(
-                f"color: {Colors.TEXT_SECONDARY}; background: transparent; border: none;"
+                f"color: {Colors.TEXT_PRIMARY}; background: transparent; border: none;"
             )
             caption.setAlignment(Qt.AlignCenter)
             col.addWidget(value)
@@ -110,6 +106,23 @@ class _ChannelCard(QFrame):
             metrics.addLayout(col, 1)
             self._metric_values[key] = value
         layout.addLayout(metrics)
+
+    def _apply_state(self, state: str):
+        """按测试状态切换卡片背景：等待/测试中/Pass/Fail，颜色保持低饱和。"""
+        bg = {
+            "idle": Colors.CONTROL_BG,
+            "running": "#FBFE86",
+            "pass": "#B8FF8A",
+            "fail": "#FF7051",
+            "disabled": "#EFF0EE",
+        }.get(state, Colors.CONTROL_BG)
+        self.setStyleSheet(f"""
+            _ChannelCard {{
+                background-color: {bg};
+                border: none;
+                border-radius: 10px;
+            }}
+        """)
 
     def mousePressEvent(self, event):
         self.clicked.emit(self._channel_id)
@@ -134,8 +147,9 @@ class _ChannelCard(QFrame):
         if not self._test_enabled:
             return
         self._finished = False
+        self._apply_state("running")
         self._status_lbl.setText("RUNNING")
-        self._status_lbl.setStyleSheet(f"color: {Colors.RUNNING}; font-weight: bold; background: transparent; border: none;")
+        self._status_lbl.setStyleSheet(f"color: {_TEXT_RUNNING}; font-weight: bold; background: transparent; border: none;")
         self._update_detail()
 
     def set_finished(self, overall_pass: bool):
@@ -147,12 +161,13 @@ class _ChannelCard(QFrame):
         self._input_count += 1
         if not overall_pass:
             self._fail_count += 1
+        self._apply_state("pass" if overall_pass else "fail")
         if overall_pass:
             self._status_lbl.setText("PASS")
-            self._status_lbl.setStyleSheet(f"color: {Colors.SUCCESS}; font-weight: bold; background: transparent; border: none;")
+            self._status_lbl.setStyleSheet(f"color: {_TEXT_PASS}; font-weight: bold; background: transparent; border: none;")
         else:
             self._status_lbl.setText("FAIL")
-            self._status_lbl.setStyleSheet(f"color: {Colors.DANGER}; font-weight: bold; background: transparent; border: none;")
+            self._status_lbl.setStyleSheet(f"color: {_TEXT_FAIL}; font-weight: bold; background: transparent; border: none;")
         self._update_detail()
 
     def _update_detail(self):
@@ -167,6 +182,7 @@ class _ChannelCard(QFrame):
             self._fail_count = 0
         self._finished = False
         self._overall_pass = True
+        self._apply_state("idle" if self._test_enabled else "disabled")
         if not self._test_enabled:
             self._status_lbl.setText("不测试")
             self._status_lbl.setStyleSheet(
@@ -176,7 +192,7 @@ class _ChannelCard(QFrame):
                 value.setText("-")
             return
         self._status_lbl.setText("等待中…")
-        self._status_lbl.setStyleSheet(f"color: {Colors.WARNING}; font-weight: bold; background: transparent; border: none;")
+        self._status_lbl.setStyleSheet(f"color: {Colors.TEXT_SECONDARY}; font-weight: bold; background: transparent; border: none;")
         self._update_detail()
 
 
