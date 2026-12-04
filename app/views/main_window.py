@@ -326,9 +326,8 @@ class MainWindow(QMainWindow):
             self.log_panel.append_log(f"多通道模式: {cfg.get('channel_count', 4)} 通道")
 
     def _on_dut_detected(self, device: str):
-        """DUT 串口检测到 → 状态灯亮绿，自动模式才触发测试。"""
+        """DUT 串口检测到 → 自动模式才触发测试。"""
         self._single_dut_port = device
-        self.control_bar.set_dut_status(True)
         self.log_panel.append_log(f"DUT 已连接: {device}")
         cfg = load_config()
         if cfg.get("auto_test_mode", False):
@@ -337,7 +336,6 @@ class MainWindow(QMainWindow):
     def _on_dut_lost(self):
         """DUT 串口断开 → 中止测试并判定 Fail。"""
         self._single_dut_port = None
-        self.control_bar.set_dut_status(False)
         self.log_panel.append_log("DUT 已断开")
         if self._runner and self._runner.isRunning():
             self._runner.abort()

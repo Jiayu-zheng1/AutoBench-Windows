@@ -14,11 +14,9 @@ from PySide6.QtWidgets import (
 from app.views.animations import start_pulse, stop_pulse
 from app.views.theme import (
     BORDER_RADIUS,
-    BUTTON_HEIGHT,
     ELEMENT_GAP,
     FONT_BODY,
     FONT_TITLE_2,
-    INPUT_HEIGHT,
     MARGIN,
     Colors,
 )
@@ -69,19 +67,6 @@ class ControlBar(QWidget):
 
             self._status_labels[name] = (dot, lbl)
 
-        # DUT 状态灯
-        self.dut_dot = QLabel("●")
-        self.dut_dot.setFixedWidth(18)
-        self.dut_dot.setAlignment(Qt.AlignCenter)
-        self.dut_dot.setStyleSheet(f"color: {Colors.TEXT_TERTIARY}; font-size: 12px;")
-        self.dut_dot.setToolTip("DUT 状态")
-        layout.addWidget(self.dut_dot)
-
-        self.dut_label = QLabel("DUT")
-        self.dut_label.setFont(self._font(*FONT_BODY))
-        self.dut_label.setStyleSheet(f"color: {Colors.TEXT_TERTIARY};")
-        layout.addWidget(self.dut_label)
-
         layout.addSpacing(12)
         layout.addStretch()
 
@@ -94,7 +79,7 @@ class ControlBar(QWidget):
         self.sn_input = QLineEdit()
         self.sn_input.setPlaceholderText("Scan Serial Number")
         self.sn_input.setFixedWidth(200)
-        self.sn_input.setFixedHeight(INPUT_HEIGHT + 4)
+        self.sn_input.setFixedHeight(36)
         self.sn_input.setFont(self._font(*FONT_BODY))
         self.sn_input.setStyleSheet(f"""
             QLineEdit {{
@@ -109,11 +94,11 @@ class ControlBar(QWidget):
                 padding: 3px 11px;
             }}
         """)
-        layout.addWidget(self.sn_input)
+        layout.addWidget(self.sn_input, 0, Qt.AlignVCenter)
 
         # Start Button
         self.start_btn = QPushButton("Start")
-        self.start_btn.setFixedHeight(BUTTON_HEIGHT + 2)
+        self.start_btn.setFixedHeight(36)
         self.start_btn.setFont(self._font(*FONT_BODY))
         self.start_btn.setCursor(Qt.PointingHandCursor)
         self.start_btn.setStyleSheet(f"""
@@ -136,25 +121,28 @@ class ControlBar(QWidget):
                 color: #F5F5F7;
             }}
         """)
-        layout.addWidget(self.start_btn)
+        layout.addWidget(self.start_btn, 0, Qt.AlignVCenter)
 
         # Separator
         sep = QFrame()
         sep.setFrameShape(QFrame.NoFrame)
-        sep.setFixedSize(1, 22)
+        sep.setFixedSize(1, 36)
         sep.setStyleSheet(f"background-color: {Colors.SEPARATOR}; border: none;")
         layout.addWidget(sep, 0, Qt.AlignVCenter)
 
         # Timer
         timer_label = QLabel("Time:")
         timer_label.setFont(self._font(*FONT_BODY))
-        layout.addWidget(timer_label)
+        timer_label.setFixedHeight(36)
+        timer_label.setAlignment(Qt.AlignVCenter | Qt.AlignLeft)
+        layout.addWidget(timer_label, 0, Qt.AlignVCenter)
 
         self.time_display = QLabel("00:00")
         self.time_display.setFont(self._font(*FONT_TITLE_2))
         self.time_display.setMinimumWidth(70)
+        self.time_display.setFixedHeight(36)
         self.time_display.setAlignment(Qt.AlignCenter)
-        layout.addWidget(self.time_display)
+        layout.addWidget(self.time_display, 0, Qt.AlignVCenter)
 
         # Settings button
         self.gear_btn = QPushButton("设置")
@@ -178,7 +166,7 @@ class ControlBar(QWidget):
             }}
         """)
         self.gear_btn.clicked.connect(self.signal_gear_clicked.emit)
-        layout.addWidget(self.gear_btn)
+        layout.addWidget(self.gear_btn, 0, Qt.AlignVCenter)
 
     def set_device_status(self, device_name: str, connected: bool, detail: str):
         pair = self._status_labels.get(device_name)
@@ -208,19 +196,6 @@ class ControlBar(QWidget):
         """多通道模式下 SN 扫描移到各通道卡片，隐藏顶栏 SN 输入。"""
         self.sn_label.setVisible(not multi)
         self.sn_input.setVisible(not multi)
-
-    def set_dut_status(self, connected: bool):
-        """更新 DUT 连接状态圆点。"""
-        if connected:
-            self.dut_dot.setStyleSheet(f"color: {Colors.SUCCESS}; font-size: 14px;")
-            self.dut_label.setStyleSheet(f"color: {Colors.SUCCESS}; font-weight: 600;")
-            start_pulse(self.dut_dot, min_opacity=0.5, duration=800)
-        else:
-            stop_pulse(self.dut_dot)
-            self.dut_dot.setStyleSheet(
-                f"color: {Colors.TEXT_TERTIARY}; font-size: 12px;"
-            )
-            self.dut_label.setStyleSheet(f"color: {Colors.TEXT_TERTIARY};")
 
     def is_auto_mode(self) -> bool:
         return self._auto_mode
