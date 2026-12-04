@@ -629,17 +629,17 @@ class _SectionGroup(QFrame):
         self._header_btn = QPushButton()
         self._header_btn.setIcon(icon.icon())
         self._header_btn.setCursor(Qt.PointingHandCursor)
-        self._header_btn.setFixedHeight(44)
+        self._header_btn.setFixedHeight(54)
         self._header_btn.setStyleSheet(f"""
             QPushButton {{
                 background-color: white;
                 color: {Colors.TEXT_PRIMARY};
                 border: 1px solid #E5E5EA;
                 border-radius: {BORDER_RADIUS}px;
-                font-size: 14px;
+                font-size: 15px;
                 font-weight: 600;
                 text-align: left;
-                padding-left: 16px;
+                padding-left: 18px;
             }}
             QPushButton:hover {{ border-color: {Colors.PRIMARY}; }}
         """)

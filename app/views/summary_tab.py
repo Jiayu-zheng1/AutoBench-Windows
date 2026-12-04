@@ -1,6 +1,8 @@
 """SummaryTab — 多通道测试汇总页：网格卡片显示各通道 PASS/FAIL/Yield。"""
 
-from PySide6.QtCore import Qt, Signal
+import time
+
+from PySide6.QtCore import QTimer, Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QFrame,
@@ -34,6 +36,10 @@ class _ChannelCard(QFrame):
         self._overall_pass = True
         self._finished = False
         self._test_enabled = True
+        self._start_ts: float | None = None
+        self._timer = QTimer(self)
+        self._timer.setInterval(1000)
+        self._timer.timeout.connect(self._tick_time)
         self._build()
         self.setCursor(Qt.PointingHandCursor)
 
@@ -44,10 +50,22 @@ class _ChannelCard(QFrame):
         layout.setContentsMargins(16, 12, 16, 12)
         layout.setSpacing(4)
 
+        header = QHBoxLayout()
+        header.setSpacing(6)
         self._name_lbl = QLabel(self._channel_id)
         self._name_lbl.setFont(QFont(FONT_FAMILY.split(",")[0].strip('"'), 14, QFont.Bold))
         self._name_lbl.setStyleSheet(f"color: {Colors.TEXT_PRIMARY}; background: transparent; border: none;")
-        layout.addWidget(self._name_lbl)
+        header.addWidget(self._name_lbl)
+        header.addStretch()
+
+        self._time_lbl = QLabel("")
+        self._time_lbl.setFont(QFont(FONT_FAMILY.split(",")[0].strip('"'), 11))
+        self._time_lbl.setStyleSheet(
+            f"color: {Colors.TEXT_SECONDARY}; background: transparent; border: none;"
+        )
+        self._time_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        header.addWidget(self._time_lbl)
+        layout.addLayout(header)
 
         # 主页单通道卡片内的 SN 扫描框（多通道测试共用全局 Start）
         self.sn_input = QLineEdit()
@@ -148,6 +166,9 @@ class _ChannelCard(QFrame):
             return
         self._finished = False
         self._apply_state("running")
+        self._start_ts = time.monotonic()
+        self._time_lbl.setText("00:00")
+        self._timer.start()
         self._status_lbl.setText("RUNNING")
         self._status_lbl.setStyleSheet(f"color: {_TEXT_RUNNING}; font-weight: bold; background: transparent; border: none;")
         self._update_detail()
@@ -156,7 +177,8 @@ class _ChannelCard(QFrame):
         if not self._test_enabled:
             return
         self._finished = True
-        self._overall_pass = overall_pass
+        self._timer.stop()
+        self._time_lbl.setText(self._format_elapsed())
         # 整个测试单元只统计一次
         self._input_count += 1
         if not overall_pass:
@@ -170,6 +192,19 @@ class _ChannelCard(QFrame):
             self._status_lbl.setStyleSheet(f"color: {_TEXT_FAIL}; font-weight: bold; background: transparent; border: none;")
         self._update_detail()
 
+    def _tick_time(self):
+        self._time_lbl.setText(self._format_elapsed())
+
+    def _format_elapsed(self) -> str:
+        if self._start_ts is None:
+            return ""
+        total = int(time.monotonic() - self._start_ts)
+        hours, rem = divmod(total, 3600)
+        minutes, seconds = divmod(rem, 60)
+        if hours:
+            return f"{hours}:{minutes:02d}:{seconds:02d}"
+        return f"{minutes:02d}:{seconds:02d}"
+
     def _update_detail(self):
         pass_count = self._input_count - self._fail_count
         self._metric_values["input"].setText(str(self._input_count))
@@ -182,6 +217,9 @@ class _ChannelCard(QFrame):
             self._fail_count = 0
         self._finished = False
         self._overall_pass = True
+        self._timer.stop()
+        self._start_ts = None
+        self._time_lbl.setText("")
         self._apply_state("idle" if self._test_enabled else "disabled")
         if not self._test_enabled:
             self._status_lbl.setText("不测试")
