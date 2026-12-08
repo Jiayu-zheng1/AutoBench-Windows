@@ -38,7 +38,7 @@ class _ChannelCard(QFrame):
         self._test_enabled = True
         self._start_ts: float | None = None
         self._timer = QTimer(self)
-        self._timer.setInterval(1000)
+        self._timer.setInterval(50)
         self._timer.timeout.connect(self._tick_time)
         self._build()
         self.setCursor(Qt.PointingHandCursor)
@@ -65,7 +65,7 @@ class _ChannelCard(QFrame):
         )
         header.addWidget(self._time_caption, 0, Qt.AlignVCenter)
 
-        self._time_lbl = QLabel("--:--")
+        self._time_lbl = QLabel("--:--.--")
         self._time_lbl.setFont(QFont(FONT_FAMILY.split(",")[0].strip('"'), 11))
         self._time_lbl.setStyleSheet(
             f"color: {Colors.TEXT_PRIMARY}; background: transparent; border: none;"
@@ -183,7 +183,7 @@ class _ChannelCard(QFrame):
         self._finished = False
         self._apply_state("running")
         self._start_ts = time.monotonic()
-        self._time_lbl.setText("00:00")
+        self._time_lbl.setText("00:00.00")
         self._timer.start()
         self._status_lbl.setText("RUNNING")
         self._status_lbl.setStyleSheet(f"color: {_TEXT_RUNNING}; font-weight: bold; background: transparent; border: none;")
@@ -214,13 +214,15 @@ class _ChannelCard(QFrame):
 
     def _format_elapsed(self) -> str:
         if self._start_ts is None:
-            return "--:--"
-        total = int(time.monotonic() - self._start_ts)
+            return "--:--.--"
+        elapsed = time.monotonic() - self._start_ts
+        total = int(elapsed)
+        centis = int((elapsed - total) * 100)
         hours, rem = divmod(total, 3600)
         minutes, seconds = divmod(rem, 60)
         if hours:
-            return f"{hours}:{minutes:02d}:{seconds:02d}"
-        return f"{minutes:02d}:{seconds:02d}"
+            return f"{hours}:{minutes:02d}:{seconds:02d}.{centis:02d}"
+        return f"{minutes:02d}:{seconds:02d}.{centis:02d}"
 
     def _update_detail(self):
         pass_count = self._input_count - self._fail_count
@@ -236,7 +238,7 @@ class _ChannelCard(QFrame):
         self._overall_pass = True
         self._timer.stop()
         self._start_ts = None
-        self._time_lbl.setText("--:--")
+        self._time_lbl.setText("--:--.--")
         self._apply_state("idle" if self._test_enabled else "disabled")
         if not self._test_enabled:
             self._status_lbl.setText("不测试")
