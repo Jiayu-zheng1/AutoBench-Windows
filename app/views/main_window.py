@@ -169,7 +169,6 @@ class MainWindow(QMainWindow):
     def _load_csv(self):
         try:
             self._test_plan = LimitsLoader(logger).load_test_data()
-            print(self._test_plan.headers)
             self.test_table.load_config(self._test_plan.steps, self._test_plan.headers)
         except FileNotFoundError:
             QMessageBox.warning(

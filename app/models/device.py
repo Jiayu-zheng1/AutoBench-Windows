@@ -1,6 +1,5 @@
 """DUT serial communication module."""
 
-import re as _re
 import time
 
 import serial
