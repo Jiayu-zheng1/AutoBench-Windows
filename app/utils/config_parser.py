@@ -98,31 +98,51 @@ def _try_legacy(text: str) -> dict:
     return result
 
 
-_VALID_ESCAPES = set("\\'\"abfnrtv0-7xNuU\n\r\t")
+# 合法转义字符：反斜杠、引号、常见控制字符、十六进制/Unicode 前缀、八进制数字 0-7
+_VALID_ESCAPE_CHARS = set("\\\'\"abfnrtvxNuU\n\r\t") | set("01234567")
+_PREFIX_CHARS = "rRbBfFuU"
 
 
 def _escape_invalid_escapes(text: str) -> str:
-    """把非法反斜杠转义（如正则里的 \\W、\\s）补成 \\\\W，语义不变。
+    """给非 raw 字符串字面量里的非法转义补一个反斜杠，语义不变。
 
     CSV 的 config 列由人填写，正则习惯直接写 \\W 而不是 \\\\W；
     Python 3.12+ 编译这类字面量会抛 SyntaxWarning，未来版本可能变成错误。
-    这里先补一个反斜杠，让字面量合法，解析结果与原行为一致（保留反斜杠）。
+    合法转义（含八进制 \\1-\\7）与 raw string 原样保留。
     """
     out = []
-    i = 0
-    while i < len(text):
+    i, n = 0, len(text)
+    quote = ""
+    raw = False
+    while i < n:
         ch = text[i]
-        if ch != "\\" or i + 1 >= len(text):
+        if not quote:
+            if ch in "'\"":
+                quote = ch
+                prefix_start = i
+                while prefix_start > 0 and text[prefix_start - 1] in _PREFIX_CHARS:
+                    prefix_start -= 1
+                prefix_ok = prefix_start == 0 or not (
+                    text[prefix_start - 1].isalnum() or text[prefix_start - 1] == "_"
+                )
+                raw = prefix_ok and any(c in "rR" for c in text[prefix_start:i])
             out.append(ch)
             i += 1
             continue
-        nxt = text[i + 1]
-        if nxt in _VALID_ESCAPES:
-            out.append(ch)
-        else:
-            out.append("\\\\")
-        out.append(nxt)
-        i += 2
+        if ch == "\\" and i + 1 < n:
+            nxt = text[i + 1]
+            if raw or nxt in _VALID_ESCAPE_CHARS:
+                out.append(ch)
+            else:
+                out.append("\\\\")
+            out.append(nxt)
+            i += 2
+            continue
+        if ch == quote:
+            quote = ""
+            raw = False
+        out.append(ch)
+        i += 1
     return "".join(out)
 
 

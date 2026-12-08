@@ -313,10 +313,10 @@ class _ChannelConfigCard(QFrame):
         """状态文案：不测试 / 未配置 / 已连接 / 未连接。"""
         if not self._test_enabled:
             text, color = "不测试", Colors.TEXT_TERTIARY
-        elif not self.get_location_id():
-            text, color = "未配置", Colors.TEXT_TERTIARY
         elif self._connected:
             text, color = "已连接", Colors.SUCCESS
+        elif not self.get_location_id():
+            text, color = "未配置", Colors.TEXT_TERTIARY
         else:
             text, color = "未连接", Colors.TEXT_SECONDARY
         self._status_text.setText(text)

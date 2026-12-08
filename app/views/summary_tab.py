@@ -61,7 +61,7 @@ class _ChannelCard(QFrame):
         self._time_lbl = QLabel("")
         self._time_lbl.setFont(QFont(FONT_FAMILY.split(",")[0].strip('"'), 11))
         self._time_lbl.setStyleSheet(
-            f"color: {Colors.TEXT_SECONDARY}; background: transparent; border: none;"
+            f"color: {Colors.TEXT_PRIMARY}; background: transparent; border: none;"
         )
         self._time_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         header.addWidget(self._time_lbl)
@@ -177,6 +177,7 @@ class _ChannelCard(QFrame):
         if not self._test_enabled:
             return
         self._finished = True
+        self._overall_pass = overall_pass
         self._timer.stop()
         self._time_lbl.setText(self._format_elapsed())
         # 整个测试单元只统计一次

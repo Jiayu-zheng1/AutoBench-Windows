@@ -97,7 +97,9 @@ class ChannelRunner(BaseTestRunner):
                 self._log(f"  [{self._channel_id}] DUT 串口: {port}")
             self.test_unit._dut_port = port
         else:
-            self.test_unit._dut_port = "__unset__"
+            # 多通道不做自动探测：避免抢用其它通道或仪器的串口
+            self._log(f"  [{self._channel_id}] 未配置 Location path，DUT 串口未连接")
+            self.test_unit._dut_port = None
 
         channel_sn = f"{self._sn}_{self._channel_id}" if self._sn else self._channel_id
         self._test_status = True

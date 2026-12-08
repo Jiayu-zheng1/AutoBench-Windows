@@ -45,6 +45,13 @@ class DutCommunicator:
             logger.info("DUT 串口不存在（多通道未检测到该通道 DUT），跳过连接")
             return False
 
+        try:
+            baud = int(load_config().get("dut_baud_rate", 921600) or 921600)
+        except (TypeError, ValueError):
+            baud = 921600
+        if baud <= 0:
+            baud = 921600
+
         start_time = time.time()
         while time.time() - start_time < timeout:
             try:
@@ -58,7 +65,6 @@ class DutCommunicator:
                     time.sleep(0.1)
                     continue
                 dut = Device()
-                baud = int(load_config().get("dut_baud_rate", 921600) or 921600)
                 dut.open_get_port(port=port_path, baudrate=baud)
                 if dut.ser and dut.ser.is_open:
                     logger.info(f"DUT 连接成功: {port_path}")
