@@ -58,7 +58,14 @@ class _ChannelCard(QFrame):
         header.addWidget(self._name_lbl)
         header.addStretch()
 
-        self._time_lbl = QLabel("")
+        self._time_caption = QLabel("TestTime")
+        self._time_caption.setFont(QFont(FONT_FAMILY.split(",")[0].strip('"'), 10))
+        self._time_caption.setStyleSheet(
+            f"color: {Colors.TEXT_PRIMARY}; background: transparent; border: none;"
+        )
+        header.addWidget(self._time_caption, 0, Qt.AlignVCenter)
+
+        self._time_lbl = QLabel("--:--")
         self._time_lbl.setFont(QFont(FONT_FAMILY.split(",")[0].strip('"'), 11))
         self._time_lbl.setStyleSheet(
             f"color: {Colors.TEXT_PRIMARY}; background: transparent; border: none;"
@@ -66,6 +73,7 @@ class _ChannelCard(QFrame):
         self._time_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         header.addWidget(self._time_lbl)
         layout.addLayout(header)
+        layout.addStretch()
 
         # 主页单通道卡片内的 SN 扫描框（多通道测试共用全局 Start）
         self.sn_input = QLineEdit()
@@ -89,16 +97,22 @@ class _ChannelCard(QFrame):
             }}
         """)
         layout.addWidget(self.sn_input)
+        layout.addStretch()
 
         self._status_lbl = QLabel("等待中…")
-        self._status_lbl.setFont(QFont(FONT_FAMILY.split(",")[0].strip('"'), 18, QFont.Bold))
+        self._status_lbl.setFont(QFont(FONT_FAMILY.split(",")[0].strip('"'), 22, QFont.Bold))
         self._status_lbl.setStyleSheet(f"color: {Colors.WARNING}; background: transparent; border: none;")
         self._status_lbl.setAlignment(Qt.AlignCenter)
         layout.addWidget(self._status_lbl)
+        layout.addStretch()
 
-        # 独立的 Input / Pass / Fail 统计
-        metrics = QHBoxLayout()
-        metrics.setSpacing(8)
+        # 独立的 Input / Pass / Fail 统计（固定高度，贴卡片底部）
+        metrics = QWidget()
+        metrics.setStyleSheet("background: transparent;")
+        metrics.setFixedHeight(40)
+        metrics_layout = QHBoxLayout(metrics)
+        metrics_layout.setContentsMargins(0, 0, 0, 0)
+        metrics_layout.setSpacing(8)
         self._metric_values: dict[str, QLabel] = {}
         for key, label in (
             ("input", "Input"),
@@ -113,17 +127,19 @@ class _ChannelCard(QFrame):
                 f"color: {Colors.TEXT_PRIMARY}; background: transparent; border: none;"
             )
             value.setAlignment(Qt.AlignCenter)
+            value.setFixedHeight(22)
             caption = QLabel(label)
             caption.setFont(QFont(FONT_FAMILY.split(",")[0].strip('"'), 10))
             caption.setStyleSheet(
                 f"color: {Colors.TEXT_PRIMARY}; background: transparent; border: none;"
             )
             caption.setAlignment(Qt.AlignCenter)
+            caption.setFixedHeight(14)
             col.addWidget(value)
             col.addWidget(caption)
-            metrics.addLayout(col, 1)
+            metrics_layout.addLayout(col, 1)
             self._metric_values[key] = value
-        layout.addLayout(metrics)
+        layout.addWidget(metrics)
 
     def _apply_state(self, state: str):
         """按测试状态切换卡片背景：等待/测试中/Pass/Fail，颜色保持低饱和。"""
@@ -198,7 +214,7 @@ class _ChannelCard(QFrame):
 
     def _format_elapsed(self) -> str:
         if self._start_ts is None:
-            return ""
+            return "--:--"
         total = int(time.monotonic() - self._start_ts)
         hours, rem = divmod(total, 3600)
         minutes, seconds = divmod(rem, 60)
@@ -220,7 +236,7 @@ class _ChannelCard(QFrame):
         self._overall_pass = True
         self._timer.stop()
         self._start_ts = None
-        self._time_lbl.setText("")
+        self._time_lbl.setText("--:--")
         self._apply_state("idle" if self._test_enabled else "disabled")
         if not self._test_enabled:
             self._status_lbl.setText("不测试")
@@ -260,7 +276,14 @@ class SummaryTab(QWidget):
 
         self._grid = QGridLayout()
         self._grid.setSpacing(20)
-        layout.addLayout(self._grid)
+        # 每行最多 4 个；通道少于 4 个时列数跟着减少，卡片按行等比拉伸
+        self._columns = max(1, min(self._channel_count, 4))
+        self._rows = max(1, (self._channel_count + self._columns - 1) // self._columns)
+        for col in range(self._columns):
+            self._grid.setColumnStretch(col, 1)
+        for row in range(self._rows):
+            self._grid.setRowStretch(row, 1)
+        layout.addLayout(self._grid, 1)
 
         # 创建通道卡片
         for i in range(self._channel_count):
@@ -274,11 +297,8 @@ class SummaryTab(QWidget):
                 lambda ch=ch: self.focus_next_sn(ch)
             )
             self._cards[ch] = card
-            row = i // 4
-            col = i % 4
+            row, col = divmod(i, self._columns)
             self._grid.addWidget(card, row, col)
-
-        layout.addStretch()
 
     @property
     def cards(self) -> dict[str, _ChannelCard]:
