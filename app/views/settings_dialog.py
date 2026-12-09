@@ -429,11 +429,13 @@ class _InstrumentRow(QFrame):
     signal_disconnect = Signal(str)
 
     def __init__(
-        self, device_id: str, display_name: str, port_types: list[str], parent=None
+        self, device_id: str, display_name: str, port_types: list[str],
+        ports: list[str] | None = None, parent=None,
     ):
         super().__init__(parent)
         self._device_id = device_id
         self._port_types = port_types
+        self._ports = list(ports or [])
         self._connected = False
         self._port_combo: ComboBox | None = None
         self._addr_input: LineEdit | None = None
@@ -493,9 +495,8 @@ class _InstrumentRow(QFrame):
         self._port_combo = ComboBox(self)
         self._port_combo.setMinimumWidth(200)
         self._port_combo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        ports = _list_serial_ports()
-        if ports:
-            self._port_combo.addItems(ports)
+        if self._ports:
+            self._port_combo.addItems(self._ports)
         self._port_combo.setVisible(has_usb)
         row.addWidget(self._port_combo, 1)
 
@@ -794,19 +795,26 @@ class SettingsDialog(QDialog):
         )
         self._add_card(self._auto_connect_card)
 
-        self._dmm_row = _InstrumentRow("34970A", "34970A 数字万用表", ["USB", "GPIB"])
+        ports = _list_serial_ports()
+        self._dmm_row = _InstrumentRow(
+            "34970A", "34970A 数字万用表", ["USB", "GPIB"], ports=ports
+        )
         self._dmm_row.signal_connect.connect(self.signal_reconnect.emit)
         self._dmm_row.signal_disconnect.connect(self.signal_disconnect.emit)
         self._add_card(self._dmm_row)
         self._rows["34970A"] = self._dmm_row
 
-        self._ps_row = _InstrumentRow("IT6382", "IT6382 程控电源", ["USB", "GPIB"])
+        self._ps_row = _InstrumentRow(
+            "IT6382", "IT6382 程控电源", ["USB", "GPIB"], ports=ports
+        )
         self._ps_row.signal_connect.connect(self.signal_reconnect.emit)
         self._ps_row.signal_disconnect.connect(self.signal_disconnect.emit)
         self._add_card(self._ps_row)
         self._rows["IT6382"] = self._ps_row
 
-        self._relay_row = _InstrumentRow("Relayboard", "Relayboard 继电器板", ["USB"])
+        self._relay_row = _InstrumentRow(
+            "Relayboard", "Relayboard 继电器板", ["USB"], ports=ports
+        )
         self._relay_row.signal_connect.connect(self.signal_reconnect.emit)
         self._relay_row.signal_disconnect.connect(self.signal_disconnect.emit)
         self._add_card(self._relay_row)

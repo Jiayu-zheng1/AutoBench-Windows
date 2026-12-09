@@ -37,6 +37,25 @@ _init_lock = threading.Lock()
 _handlers_lock = threading.Lock()
 _active_handlers: dict[int, Path] = {}  # handler_id → unit_dir（调试用）
 
+# 线程级通道标识: 多通道并测时, 每个 runner 线程只把本通道日志写入自己的 test.log
+_channel_ctx = threading.local()
+
+
+def set_log_channel(channel: str = ""):
+    """设置当前线程的日志通道（多通道 runner 调用），空字符串表示不过滤。"""
+    _channel_ctx.channel = channel or ""
+
+
+def _current_log_channel() -> str:
+    return getattr(_channel_ctx, "channel", "")
+
+
+def _make_channel_filter(channel: str):
+    """生成 sink 过滤器: 只接收指定通道线程产生的记录。"""
+    def _filter(record):
+        return not channel or _current_log_channel() == channel
+    return _filter
+
 
 # ═══════════════════════════════════════════════════════════════════════════
 #  初始化（全局一次，仅 stdout）
@@ -94,10 +113,11 @@ def make_unit_folder(scan_sn: str = "", fgsn: str = "", mlbsn: str = "") -> Path
     return unit_dir
 
 
-def begin_unit_log(unit_dir: Path) -> int:
+def begin_unit_log(unit_dir: Path, channel: str = "") -> int:
     """为单次测试开启独立日志文件 — 返回 handler_id，调用方负责保存并传入 end_unit_log。
 
     多线程安全: 每个 runner 独立持有 handler_id，互不干扰。
+    channel 非空时只写入该通道线程产生的日志，避免多通道 test.log 混入其他通道。
     """
     _init_once()
     handler_id = _logger.add(
@@ -106,6 +126,7 @@ def begin_unit_log(unit_dir: Path) -> int:
         level="DEBUG",
         encoding="utf-8",
         enqueue=True,  # 多线程安全：每个 handler 独立队列，避免并发阻塞
+        filter=_make_channel_filter(channel),
     )
     with _handlers_lock:
         _active_handlers[handler_id] = unit_dir

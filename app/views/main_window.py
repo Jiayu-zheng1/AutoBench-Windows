@@ -77,6 +77,7 @@ class MainWindow(QMainWindow):
         # 多通道 DUT 监控 — 每个通道独立监控其 location_id
         self._multi_monitor = None
         self._channel_flags: list[bool] = []
+        self._channel_flags_count = 0  # 缓存对应的通道数
 
         self.setWindowTitle(APP_NAME)
         self.resize(1024, 768)
@@ -423,11 +424,13 @@ class MainWindow(QMainWindow):
 
         首次读取后缓存，设置变更需重启后重新加载。
         """
+        if not refresh and self._channel_flags:
+            return self._channel_flags[
+                :count if count is not None else self._channel_flags_count
+            ]
         cfg = load_config()
         if count is None:
             count = cfg.get("channel_count", 4)
-        if not refresh and self._channel_flags:
-            return self._channel_flags[:count]
         ch_cfg = load_channel_config()
         flags = ch_cfg.get("channels_enabled")
         if flags is None:
@@ -435,6 +438,7 @@ class MainWindow(QMainWindow):
         self._channel_flags = [
             flags[i] if i < len(flags) else True for i in range(8)
         ]
+        self._channel_flags_count = count
         return self._channel_flags[:count]
 
     def _is_channel_enabled(self, channel_id: str) -> bool:

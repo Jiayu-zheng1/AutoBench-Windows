@@ -14,7 +14,13 @@ import time as _time
 
 from PySide6.QtCore import Signal
 
-from app.utils.logger import begin_unit_log, end_unit_log, get_logger, make_unit_folder
+from app.utils.logger import (
+    begin_unit_log,
+    end_unit_log,
+    get_logger,
+    make_unit_folder,
+    set_log_channel,
+)
 
 logger = get_logger("ChannelRunner")
 from app.controllers.base_runner import BaseTestRunner
@@ -84,6 +90,8 @@ class ChannelRunner(BaseTestRunner):
     # ── 主循环 ──
 
     def run(self):
+        # 本线程日志只写入本通道的 test.log
+        set_log_channel(self._channel_id)
         self._log(f"通道 {self._channel_id} 开始测试 (location={self._location_id or 'auto'})")
 
         if self._dut_port:
@@ -109,7 +117,7 @@ class ChannelRunner(BaseTestRunner):
 
         # ── 创建单pcs 日志文件夹 ──
         unit_dir = make_unit_folder(scan_sn=self._sn or channel_sn)
-        _unit_handler = begin_unit_log(unit_dir)
+        _unit_handler = begin_unit_log(unit_dir, self._channel_id)
 
         # unit 目录写 records.csv（17列格式）
         unit_records = RecordsCsvWriter(str(unit_dir))
@@ -225,6 +233,7 @@ class ChannelRunner(BaseTestRunner):
         status_text = "PASS" if self._test_status else "FAIL"
         self._log(f"通道 {self._channel_id} 测试完成: {status_text}")
         end_unit_log(_unit_handler)
+        set_log_channel("")
         self.signal_channel_done.emit(self._channel_id, self._test_status)
 
     def _load_system_config(self):
